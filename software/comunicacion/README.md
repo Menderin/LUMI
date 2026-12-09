@@ -52,3 +52,8 @@ ros2 service call /base/habilitar_banco std_srvs/srv/SetBool '{data: false}'
 La respuesta positiva del servicio confirma envío, no rearme físico. Confirmar `armed` en el feedback. Hasta una primera consigna, el puente conserva cero. Tras comenzar, una consigna caducada deshabilita y exige un nuevo servicio de rearme. Un reinicio de la ESP detiene el nodo y exige reiniciarlo y rearmarlo; no hay reconexión con movimiento automático.
 
 La decisión de autorizar seguimiento pertenece al futuro nodo de control: debe usar identidad válida, modo y seguridad. Este servicio es de banco y no sustituye ese arbitraje. La integración Android, los LED, los sensores, el botón y ROS en equipo destino siguen pendientes. No hay odometría ni velocidad medida.
+
+
+## Adaptador de visión en simulación
+
+Existe un [adaptador optativo y supervisor](../../docs/trabajo/vision-ros-simulacion.md) para el servidor móvil: observaciones ROS y decisiones en /simulacion/*, sin conexión a este puente USB ni cambios de firmware. Sigue pendiente integrar actuación física.

@@ -1,5 +1,9 @@
 # Guía de entrada para agentes de LUMI
 
+## Prioridad vigente — 2026-12-09
+
+Leer primero el [plan de integración ROS con histograma](docs/trabajo/integracion-ros-histograma.md). El equipo adopta histograma HSV para integración y conserva PCA/CNN como experimentos históricos. NUC + ESP32-S3 + dos drivers azules; L298N retirado. Pines nuevos son propuesta pendiente de comprobación. Validar pérdida/recuperación sin movimiento y mantener rearme físico explícito; no trasladar recuperación automática simulada a motores.
+
 Leer [estructura del repositorio](Agents/estructura-repo.md) antes de añadir archivos.
 Este archivo es un índice: cargar las guías relevantes según el trabajo, sin duplicarlas aquí.
 
@@ -74,3 +78,8 @@ Ver [minimo frente a mediana de tres distancias](docs/trabajo/experimento-agrega
 ## D0 y E1 sin nueva captura
 
 [Ejecutor reutilizable y diagnostico](docs/trabajo/experimentos-reutilizables.md): python -m software.percepcion.bateria_reutilizable RUTA acepta sesion guiada etiquetada o cache anterior. Sin camara/GUI, calibra variantes por separado, conserva originales y genera informes en datos/procesados. Para el piloto sin distractores usar --permitir-sin-distractores; no declara ganador.
+
+
+## Visión ROS en simulación
+
+Leer [arranque y contrato](docs/trabajo/vision-ros-simulacion.md). La opción --ros-simulacion del servidor móvil publica observaciones y exige reanudación manual. El supervisor solo publica /simulacion/*; nunca remapear a /base/cmd_vel para probar. Distancia métrica pendiente.

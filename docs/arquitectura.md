@@ -1,5 +1,9 @@
 # Arquitectura preliminar
 
+## Plan vigente de integración — 2026-12-09
+
+El [plan NUC–ROS–ESP con histograma](trabajo/integracion-ros-histograma.md) prevalece sobre las propuestas históricas siguientes: NUC Ubuntu 24.04, detector OpenVINO y reconocimiento HSV, ROS 2 en NUC, USB hacia ESP32-S3 y dos drivers azules por lados. L298N retirado. Integración física pendiente; validar primero pérdida y recuperación sin potencia.
+
 Estado actualizado el 2026-11-19: existen interfaces de banco en código, sin integración física validada. El [plan Raspberry + ESP32-S3](plan-arquitectura-raspberry-esp.md) consolida responsabilidades, contratos vigentes, etapas y preparación de la Raspberry. Ese plan prevalece sobre las alternativas históricas de este documento. La base conceptual siguiente conserva el contexto del 2026-11-07.
 
 ## Separación física y lógica

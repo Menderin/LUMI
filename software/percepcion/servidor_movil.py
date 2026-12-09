@@ -36,7 +36,9 @@ def jpeg(imagen):
 class BancoVision:
     def __init__(self, args, carpeta):
         self.args, self.carpeta = args, Path(carpeta)
-        self.sesion = SesionEnrolamiento(desde_video=True, recuperacion_simulada=True)
+        self.ros_simulacion = getattr(args, "ros_simulacion", False)
+        self.publicador_ros = None
+        self.sesion = SesionEnrolamiento(desde_video=True, recuperacion_simulada=not self.ros_simulacion)
         self.sesion.mensaje = "Pulsa Enrolar para seleccionar una persona"
         self.seleccion = SeleccionPersona()
         self.seleccionando = False
@@ -76,7 +78,7 @@ class BancoVision:
                 "error":self.error,"mensaje":self.error or e["mensaje"],
                 "revision_disponible":self.revision is not None,
                 "camara_activa":self.ultimo is not None and ahora-self.ultimo_frame_t < 2,
-                "webrtc":self.webrtc is not None}
+                "webrtc":self.webrtc is not None,"ros_simulacion":self.ros_simulacion}
 
     def _limpiar(self):
         if self.video:
@@ -154,6 +156,8 @@ class BancoVision:
             self.indice = None
             self.objetivo_valido = False
         elif accion in ("iniciar_seguimiento","reanudar"):
+            if self.ros_simulacion and accion == "reanudar" and self.sesion.coincidencias_reencuentro < 3:
+                raise ValueError("Espera tres coincidencias consecutivas antes de reanudar")
             if not self.sesion.accion(accion,ahora,objetivo=self.objetivo_valido):
                 raise ValueError(self.sesion.mensaje)
         else:
@@ -161,7 +165,9 @@ class BancoVision:
         self.eventos.append({"tiempo":ahora,"accion":accion,"estado":r.estado})
         guardar_json(self.carpeta/"acciones-movil.json",self.eventos)
 
-    def procesar(self, frame, cajas, ahora):
+    def procesar(self, frame, cajas, ahora, captura_ns=None):
+        if ahora-self.ultimo_frame_t >= .35:
+            self.sesion.coincidencias_reencuentro = 0
         self.ultimo = (frame,cajas)
         self.ultimo_frame_t = ahora
         # Solo el hilo de vision cambia el estado. Las peticiones caducadas no se ejecutan.
@@ -199,6 +205,11 @@ class BancoVision:
         self.objetivo_valido = candidato is not None
         siguiendo = self.sesion.actualizar(ahora,personas=1 if self.indice is not None else 0,
                                           objetivo=self.objetivo_valido)
+        if self.ros_simulacion and r.estado == "perdido":
+            n = self.sesion.coincidencias_reencuentro + 1 if self.objetivo_valido else 0
+            self.sesion.coincidencias_reencuentro = min(3,n)
+            self.sesion.mensaje = ("Objetivo recuperado. Pulsa Reanudar seguimiento visual" if n >= 3
+                                   else f"Buscando objetivo... coincidencias {n}/3")
         if r.estado == "enrolando":
             if self.video is None:
                 self.ruta_video = self.carpeta/f"enrolamiento-{r.intentos}.avi"
@@ -233,8 +244,15 @@ class BancoVision:
         seleccionado = self.indice if self.seleccion.caja is not None else None
         self.snapshot = {"frame_id":frame_id,"jpeg":jpeg(frame),"ancho":frame.shape[1],
             "alto":frame.shape[0],"cajas":cajas,"seleccionado":seleccionado,
-            "objetivo":candidato if siguiendo else None,"distancias":distancias,"motivo":motivo,
+            "objetivo":candidato if siguiendo else None,"candidato_identidad":candidato,
+            "distancias":distancias,"motivo":motivo,
             "estado":self.estado(ahora)}
+        if self.publicador_ros is not None:
+            from software.comunicacion.vision_ros import observacion
+            if captura_ns is None:
+                raise ValueError("ROS necesita marca temporal tomada al capturar, antes de inferencia")
+            galeria = f"{self.prefijo}:galeria-{r.intentos}" if self.identificador is not None else None
+            self.publicador_ros.publicar(observacion(self.snapshot,self.prefijo,captura_ns,galeria))
         if self.webrtc is not None:
             self.webrtc.publish(frame,cajas,seleccionado,candidato if siguiendo else None)
         return self.snapshot
@@ -257,9 +275,10 @@ class BancoVision:
                 ok,frame = captura.read()
                 if not ok:
                     raise RuntimeError("La camara dejo de entregar imagenes")
+                captura_ns = time.time_ns()  # Recepcion del frame; no tiempo del sensor USB.
                 cajas = detectar(frame,detector)
                 with self.lock:
-                    snap = self.procesar(frame,cajas,time.monotonic())
+                    snap = self.procesar(frame,cajas,time.monotonic(),captura_ns=captura_ns)
                     log.write(json.dumps({k:v for k,v in snap.items() if k!="jpeg"})+"\n")
                     log.flush()
                     self.latencia_ms = (time.monotonic()-inicio)*1000
@@ -368,14 +387,20 @@ def main():
     parser.add_argument("--parametros",help="umbrales.json o auto")
     parser.add_argument("--umbral",type=float)
     parser.add_argument("--margen",type=float)
+    parser.add_argument("--ros-simulacion",action="store_true",
+                        help="Publicar observaciones ROS; reanudacion manual, sin ESP ni motores")
     parser.add_argument("--webrtc",action="store_true",help="Video local VP8 por WebRTC/UDP50000-50009")
     parser.add_argument("--descargar-modelo",action="store_true")
     parser.add_argument("--descargar-cnn",action="store_true")
     args = parser.parse_args()
+    publicador_ros = None
+    hilo = None
     args.hilos,args.ancho,args.alto,args.fps,args.fps_proceso,args.confianza = 2,640,480,15,10,.6
     try:
         if not 1<=args.puerto<=65535 or args.camara<0:
             raise ValueError("Puerto o camara fuera de rango")
+        if args.ros_simulacion and args.metodo != "histograma":
+            raise ValueError("La integracion ROS operativa utiliza histograma")
         if args.metodo=="cnn_reid":
             from .reid_openvino import configuracion, descargar
             args.cnn = configuracion(descargar() if args.descargar_cnn else None)
@@ -393,6 +418,10 @@ def main():
         carpeta = REPO/"datos/enrolamientos"/datetime.now().strftime("movil-%Y%m%d-%H%M%S-%f")
         carpeta.mkdir(parents=True)
         banco = BancoVision(args,carpeta)
+        if args.ros_simulacion:
+            from software.comunicacion.vision_ros import PublicadorVision
+            publicador_ros = PublicadorVision()
+            banco.publicador_ros = publicador_ros
         if args.webrtc:
             try:
                 from .video_webrtc import WebRTCService
@@ -421,6 +450,9 @@ def main():
                 banco.webrtc.close()
     except (ValueError,OSError,RuntimeError) as error:
         parser.exit(1,f"Error: {error}\n")
+    finally:
+        if publicador_ros is not None and (hilo is None or not hilo.is_alive()):
+            publicador_ros.close()
 
 
 if __name__=="__main__":

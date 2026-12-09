@@ -1,5 +1,9 @@
 # Inventario y diseño físico preliminar
 
+## Actualización vigente — 2026-12-09
+
+Usuario confirma retirada del L298N y disponibilidad de dos drivers azules, uno por lado con dos motores en paralelo; identificar la segunda placa antes de cerrar el esquema IBT-2/BTS7960. No asumir 30 A continuos. Cómputo vigente: NUC11PAHi3, i3-1115G4, 8 GB RAM, Ubuntu 24.04 Desktop; cámara Logitech C925e; controlador ESP32-S3. Ver [plan, pines propuestos y comprobaciones](../docs/trabajo/integracion-ros-histograma.md). Fuente de 30 A y sensores/encoders no confirmados. Las secciones anteriores conservadas a continuación son históricas.
+
 Estado actualizado el 2026-11-18. Fotografías aportadas por el usuario, inspección USB local y ficha del L298. Los datos no visibles se mantienen pendientes.
 
 | Elemento | Conocido | Pendiente |

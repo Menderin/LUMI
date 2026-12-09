@@ -86,3 +86,10 @@ Ubuntu Desktop ya instalado. Deben conservarse cuentas, archivos y proyectos exi
 Arquitectura vigente Android → Wi-Fi → NUC con ROS 2/percepción → USB → ESP. Las menciones a Raspberry como computador principal quedan como decisiones históricas. La distribución ROS se elegirá al comprobar versión de Ubuntu. La primera actividad de visión será identificar cámara y formatos, visualizar/capturar y validar enrolamiento antes de comparar reconocimiento.
 Referencia de hardware https://www.asus.com/gr/support/faq/1052636/
 Referencia de recuperación https://wiki.ubuntu.com/RecoveryMode
+
+
+## D-31 — Integración con histograma y dos drivers azules, 2026-12-09
+
+Por decisión del equipo tras retroalimentación del profesor, adoptar histograma HSV como identificador operativo; conservar PCA, CNN y variantes como evidencia del informe técnico. Mantener detector corporal OpenVINO a 10 FPS. El piloto favorece histograma pero carece de distractores y no certifica identidad en cruces.
+
+Retirar L298N del montaje y planificar dos drivers azules, uno por pareja de motores del mismo lado, con modelo y límites por verificar. ROS 2 en NUC, USB hacia firmware C++ ESP32-S3. Primero validar pérdida/reencuentro sin movimiento, después ROS en seco y actuación por etapas. El rearme físico no se hereda de la simulación. [Plan y criterios](trabajo/integracion-ros-histograma.md). No se cambió firmware, código ejecutable ni Trello en esta actualización.
