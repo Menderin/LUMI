@@ -5,6 +5,7 @@ import json
 import math
 import queue
 import socket
+import sys
 import threading
 import time
 import uuid
@@ -430,6 +431,7 @@ def main():
     ros.add_argument("--ros-simulacion",action="store_true",
                         help="Publicar observaciones ROS; reanudacion manual, sin ESP ni motores")
     parser.add_argument("--webrtc",action="store_true",help="Video local VP8 por WebRTC/UDP50000-50009")
+    parser.add_argument("--sin-preparar-red",action="store_true",help="Omitir reparacion de firewall ya hecha por launcher o para diagnostico")
     parser.add_argument("--descargar-modelo",action="store_true")
     parser.add_argument("--descargar-cnn",action="store_true")
     args = parser.parse_args()
@@ -454,6 +456,11 @@ def main():
         limite = 2 if args.metodo=="cnn_reid" else 1
         if not math.isfinite(args.umbral) or not 0<=args.umbral<=limite or not math.isfinite(args.margen) or args.margen<0:
             raise ValueError("Umbral o margen fuera de rango")
+        if not args.sin_preparar_red:
+            if sys.platform=="linux" and (args.host!="0.0.0.0" or args.puerto!=8080):
+                raise ValueError("Red automatica: usar --host 0.0.0.0 --puerto 8080; para otro destino usar --sin-preparar-red")
+            from herramientas.red_robot import preparar_red
+            preparar_red()
         cv2.setNumThreads(1)
         carpeta = REPO/"datos/enrolamientos"/datetime.now().strftime("movil-%Y%m%d-%H%M%S-%f")
         carpeta.mkdir(parents=True)

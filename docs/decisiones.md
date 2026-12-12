@@ -103,3 +103,8 @@ Usuario confirma resolución del fallo con cambio de pines y entrega mapa: izqui
 ## D-33 — Implementación L2 y app0.10.0, 2026-12-12
 
 Se implementa el plan aprobado: tres nodos ROS, gateway HTTP, mando manual con caducidad y rearme, firmware Arduino L2 y calibración/validación de distancia por recuadro. Límite inicial600milésimas configurable hacia abajo, nunca límite de corriente. Galería operativa solo HSV; PCA/CNN históricos. Compilado con Arduino-ESP32 2.0.17; versión del operador y ensayos físicos pendientes. [Arranque, compatibilidad y evidencia](trabajo/integracion-010.md). Sin flash, movimientos ni cambios de firewall ejecutados desde herramientas.
+
+
+## D-34 — Firewall del NUC al arrancar, 2026-12-12
+
+Usuario solicita resolver el acceso recurrente del móvil. Elegida reparación automática, sin desactivar firewall: helper fijo root-owned, autorizado sin argumentos para usuario de LUMI tras instalación única. Recolocar salto INPUT antes de DROP y mantener permisos únicamente del hotspot a HTTP/WebRTC. Sin cambios de app, firmware, SSH ni NAT. [Implementación y verificación](trabajo/firewall-arranque.md). No se ejecutaron reglas ni instalación administrativa en el NUC desde herramientas.

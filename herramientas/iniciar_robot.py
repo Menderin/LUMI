@@ -15,20 +15,10 @@ from urllib.request import Request,urlopen
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def preparar_red(aplicar=False):
-    if sys.platform!='linux': return
-    r=subprocess.run(['ip','-4','addr','show','wlo1'],capture_output=True,text=True)
-    if '10.42.0.1/24' not in r.stdout:
-        print('Aviso: hotspot wlo1/10.42.0.1 no confirmado. No se modifica NetworkManager.')
-        return
-    for protocolo,puerto in [('tcp','8080'),('udp','50000:50009')]:
-        regla=['-i','wlo1','-s','10.42.0.0/24','-d','10.42.0.1','-p',protocolo,'--dport',puerto,'-j','ACCEPT']
-        if aplicar:
-            prefijo=[] if os.geteuid()==0 else ['sudo']
-            existe=subprocess.run(prefijo+['iptables','-C','INPUT']+regla,capture_output=True).returncode==0
-            if not existe:subprocess.run(prefijo+['iptables','-I','INPUT','1']+regla,check=True)
-        else:
-            print('Comprobar permiso del hotspot:', 'sudo iptables -C INPUT '+' '.join(regla))
+if __package__:
+    from .red_robot import preparar_red
+else:
+    from red_robot import preparar_red
 
 
 def main():
@@ -39,7 +29,10 @@ def main():
     p.add_argument('--limite',type=int,default=600)
     p.add_argument('--parametros')
     p.add_argument('--sin-webrtc',action='store_true')
-    p.add_argument('--preparar-red',action='store_true',help='Agregar solo permisos del hotspot si faltan')
+    red=p.add_mutually_exclusive_group()
+    red.add_argument('--preparar-red',dest='preparar_red',action='store_true',help='Compatibilidad: ahora es automatico')
+    red.add_argument('--sin-preparar-red',dest='preparar_red',action='store_false',help='Omitir reparacion solo para diagnostico')
+    p.set_defaults(preparar_red=True)
     args=p.parse_args()
     if not 1<=args.limite<=600:p.error('Limite de duty 1..600')
     requeridos=['rclpy','cv2','openvino','yaml']+([] if args.sin_webrtc else ['aiortc'])
@@ -55,16 +48,18 @@ def main():
     with socket.socket() as s:
         try:s.bind(('0.0.0.0',8080))
         except OSError:p.error('8080 ocupado: cerrar servidor anterior antes de arrancar')
-    preparar_red(args.preparar_red)
+    try:red_estado=preparar_red(args.preparar_red)
+    except RuntimeError as error:p.error(str(error))
     ruta=ROOT/'datos/procesados'/datetime.now().strftime('robot-%Y%m%d-%H%M%S-%f')
     ruta.mkdir(parents=True)
     config=vars(args).copy()
+    config['red']=red_estado
     config['python']=sys.version
     config['commit']=subprocess.run(['git','rev-parse','HEAD'],cwd=ROOT,capture_output=True,text=True).stdout.strip()
     (ruta/'ejecucion.json').write_text(json.dumps(config,indent=2),encoding='utf-8')
     comandos=[['software.control.supervisor_operativo','--perfil',args.perfil,'--limite',str(args.limite)],
               ['software.comunicacion.puente_operativo','--perfil',args.perfil],
-              ['software.percepcion.servidor_movil','--ros-operativo','--host','0.0.0.0','--camara',str(args.camara)]]
+              ['software.percepcion.servidor_movil','--ros-operativo','--host','0.0.0.0','--camara',str(args.camara),'--sin-preparar-red']]
     if args.puerto:comandos[1]+=['--puerto',args.puerto]
     if not args.sin_webrtc:comandos[2].append('--webrtc')
     if args.parametros:comandos[2]+=['--parametros',args.parametros]

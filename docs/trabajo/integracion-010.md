@@ -47,13 +47,18 @@ Conservar `--parametros RUTA` si se estaba usando un fichero calibrado. Los valo
 
 ### Red
 
-HTTP8080 y medios UDP50000–50009, como0.9. El launcher imprime las comprobaciones de reglas. Para agregar únicamente permisos faltantes del hotspot:
+HTTP8080 y medios UDP50000–50009, como0.9. Ahora el acceso se repara automáticamente en cada arranque, tanto del launcher como del servidor de visión directo. Una sola instalación en el NUC:
 
 ```bash
-python herramientas/iniciar_robot.py --perfil simulacion --preparar-red
+cd /home/lumi/Desktop/Lumi
+sudo bash herramientas/instalar_red_lumi.sh
 ```
 
-Usa sudo solo para iptables, acotado a wlo1/origen10.42.0.0/24/destino10.42.0.1; no vacía firewall. Requiere que esa interfaz e IP correspondan al AP real. No asegura persistencia tras reinicio ni corrige reglas contradictorias anteriores: comprobar contadores y acceso desde móvil.
+Después iniciar normalmente como usuario lumi; no ejecutar Python con sudo ni agregar --preparar-red. El instalador copia un reparador fijo protegido por root y autoriza únicamente ese comando sin argumentos, sin contraseña por arranque. El launcher prepara una vez la red y evita repetirlo en su proceso de visión.
+
+El reparador crea una cadena propia, permite únicamente TCP8080/UDP50000–50009 desde wlo1/origen10.42.0.0/24 hacia10.42.0.1, y recoloca el salto al principio de INPUT. El resto de reglas/políticas, SSH y NAT se conservan. No se desactiva el firewall ni se eliminan bloqueos ajenos. Si AP/permisos no están listos, el arranque falla con mensaje antes de lanzar los procesos.
+
+--preparar-red se conserva por compatibilidad, pero ya es el valor por defecto. --sin-preparar-red omite el paso expresamente para diagnóstico; no corrige accesibilidad. El helper y autorización sobreviven al reinicio, y las reglas se recrean al iniciar LUMI. [Detalles y comprobaciones](firewall-arranque.md).
 
 Prueba local y desde navegador móvil:
 

@@ -75,3 +75,7 @@ Usar el intérprete del sistema compatible con rclpy. Para herramientas offline 
 El código de firmware usa ESP-IDF/PlatformIO; compilarlo en el PC de desarrollo evita cargar la Pi. Ver [controlador](../firmware/controlador/README.md). Capturas, galerías y resultados permanecen en `datos/`, fuera de Git. No clonar credenciales ni datos del proyecto anterior al repositorio público.
 
 El [plan de arquitectura](plan-arquitectura-raspberry-esp.md) conserva interfaces y criterios de parada. La potencia de los cuatro motores sigue pendiente de dimensionar y es independiente de esta instalación.
+
+## Reparación automática de red LUMI
+
+Antes del primer arranque en NUC, instalar una vez con `sudo bash herramientas/instalar_red_lumi.sh`. Después el programa prepara el acceso del hotspot en cada arranque como usuario normal. [Alcance, privilegios y pruebas](trabajo/firewall-arranque.md). No requiere actualizar el APK.

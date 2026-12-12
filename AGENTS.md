@@ -92,3 +92,8 @@ Leer [arranque y contrato](docs/trabajo/vision-ros-simulacion.md). La opción --
 ## Implementación 0.10.0
 
 Leer [arranque, perfiles y evidencia](docs/trabajo/integracion-010.md). El launcher herramientas/iniciar_robot.py conecta visión/gateway, supervisor operativo y puente L2. Arranque por defecto simulado; firmware Arduino seco y potencia separados. APK0.10 incluye mando, calibración y seguimiento; validar en NUC/teléfono/robot. No remapear temas de simulación ni usar L1 para órdenes de600milésimas.
+
+
+## Acceso al hotspot en cada arranque
+
+[Instalación única y reparación automática](docs/trabajo/firewall-arranque.md). Launcher y servidor de visión preparan red por defecto en Linux. Reparador root-owned fijo, solo TCP8080/UDP50000–50009 desde hotspot. No desactivar firewall ni ampliar sudo a Python/iptables arbitrarios. --sin-preparar-red solo para diagnóstico explícito.

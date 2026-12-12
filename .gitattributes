@@ -1,0 +1,4 @@
+
+# Scripts instalados/ejecutados en Ubuntu: conservar shebang sin CRLF.
+herramientas/instalar_red_lumi.sh text eol=lf
+herramientas/lumi_firewall.py text eol=lf
