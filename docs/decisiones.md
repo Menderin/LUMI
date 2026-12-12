@@ -93,3 +93,13 @@ Referencia de recuperación https://wiki.ubuntu.com/RecoveryMode
 Por decisión del equipo tras retroalimentación del profesor, adoptar histograma HSV como identificador operativo; conservar PCA, CNN y variantes como evidencia del informe técnico. Mantener detector corporal OpenVINO a 10 FPS. El piloto favorece histograma pero carece de distractores y no certifica identidad en cruces.
 
 Retirar L298N del montaje y planificar dos drivers azules, uno por pareja de motores del mismo lado, con modelo y límites por verificar. ROS 2 en NUC, USB hacia firmware C++ ESP32-S3. Primero validar pérdida/reencuentro sin movimiento, después ROS en seco y actuación por etapas. El rearme físico no se hereda de la simulación. [Plan y criterios](trabajo/integracion-ros-histograma.md). No se cambió firmware, código ejecutable ni Trello en esta actualización.
+
+
+## D-32 — Plan de integración operativa y GPIO18, 2026-12-12
+
+Usuario confirma resolución del fallo con cambio de pines y entrega mapa: izquierdo17/16/15/7; derecho9/18/11/12. Registrar GPIO18 como LPWM derecho, sin afirmar daño físico delGPIO10. Preparar adaptación del movimiento probado a C++ Arduino en ESP, Python/rclpy ROS2 Jazzy en NUC, Android Java y vídeo WebRTC existentes; USB para base. El plan propone contrato L2 de duty con límites explícitos para no confundir el20% del banco L1 con60% del ensayo, manteniendo simulación separada. Primero plan, sin cambio ejecutable: firmware en seco, supervisor/puente, app manual, visión y seguimiento físico por etapas. [Contratos, modos y aceptación](trabajo/integracion-operativa-app-ros-esp.md).
+
+
+## D-33 — Implementación L2 y app0.10.0, 2026-12-12
+
+Se implementa el plan aprobado: tres nodos ROS, gateway HTTP, mando manual con caducidad y rearme, firmware Arduino L2 y calibración/validación de distancia por recuadro. Límite inicial600milésimas configurable hacia abajo, nunca límite de corriente. Galería operativa solo HSV; PCA/CNN históricos. Compilado con Arduino-ESP32 2.0.17; versión del operador y ensayos físicos pendientes. [Arranque, compatibilidad y evidencia](trabajo/integracion-010.md). Sin flash, movimientos ni cambios de firewall ejecutados desde herramientas.

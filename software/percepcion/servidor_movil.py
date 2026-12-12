@@ -36,9 +36,13 @@ def jpeg(imagen):
 class BancoVision:
     def __init__(self, args, carpeta):
         self.args, self.carpeta = args, Path(carpeta)
+        self.operativo = getattr(args, "ros_operativo", False)
         self.ros_simulacion = getattr(args, "ros_simulacion", False)
+        from software.control.distancia_visual import DistanciaVisual
+        self.distancia = DistanciaVisual()
+        self.reanudacion_manual = self.ros_simulacion or self.operativo
         self.publicador_ros = None
-        self.sesion = SesionEnrolamiento(desde_video=True, recuperacion_simulada=not self.ros_simulacion)
+        self.sesion = SesionEnrolamiento(desde_video=True, recuperacion_simulada=not self.reanudacion_manual)
         self.sesion.mensaje = "Pulsa Enrolar para seleccionar una persona"
         self.seleccion = SeleccionPersona()
         self.seleccionando = False
@@ -72,15 +76,18 @@ class BancoVision:
         fase = e["estado"]
         if fase in ("espera","fallo") and self.seleccionando:
             fase = "seleccionado" if self.seleccion.caja is not None else "seleccionando"
-        return {**e, "estado":fase,"servidor":CONTRATO,"movimiento_habilitado":False,
+        control = self.publicador_ros.estado_control() if self.operativo and self.publicador_ros else None
+        return {**e, "estado":fase,"servidor":CONTRATO,"movimiento_habilitado":bool(control and control.get("movimiento_habilitado")),
+                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.0","frame_id":f"{self.prefijo}:{self.secuencia}",
                 "metodo":self.args.metodo,"umbral":self.args.umbral,"margen":self.args.margen,
                 "fps":round(self.fps,1),"procesamiento_ms":round(self.latencia_ms,1),
                 "error":self.error,"mensaje":self.error or e["mensaje"],
                 "revision_disponible":self.revision is not None,
                 "camara_activa":self.ultimo is not None and ahora-self.ultimo_frame_t < 2,
-                "webrtc":self.webrtc is not None,"ros_simulacion":self.ros_simulacion}
+                "webrtc":self.webrtc is not None,"ros_simulacion":self.ros_simulacion,"ros_operativo":self.operativo}
 
     def _limpiar(self):
+        self.distancia.reiniciar()
         if self.video:
             self.video.cerrar()
             guardar_json(self.ruta_video.with_suffix(".captura.json"),self.registros)
@@ -94,7 +101,15 @@ class BancoVision:
     def accion(self, datos, ahora):
         accion = datos.get("accion")
         r = self.sesion.registro
-        if accion == "seleccionar":
+        if accion == "calibrar_distancia":
+            if r.estado not in ("listo","perdido") or not self.objetivo_valido or self.ultimo is None:
+                raise ValueError("Aprobar galeria y mantener objetivo visible; seguimiento detenido")
+            frame = self.ultimo[0]
+            self.distancia.iniciar(ahora,f"{self.prefijo}:galeria-{r.intentos}",(frame.shape[1],frame.shape[0]))
+        elif accion == "validar_distancia":
+            self.distancia.aceptar_validacion(datos.get("informe",{}))
+            guardar_json(self.carpeta/"validacion-distancia.json",datos["informe"])
+        elif accion == "seleccionar":
             if not self.seleccionando or r.estado not in ("espera","fallo"):
                 raise ValueError("Pulsa Enrolar antes de seleccionar; no cambiar durante captura")
             ficha = next((x for x in self.historial if x["frame_id"] == datos.get("frame_id")),None)
@@ -134,7 +149,11 @@ class BancoVision:
         elif accion == "confirmar":
             if r.estado != "revision":
                 raise ValueError("No hay recortes pendientes de revision")
-            modelos = modelos_en_vivo(r.muestras,self.args)
+            if self.operativo:
+                from .experimentos import Identificador
+                modelos = {"histograma":Identificador(r.muestras,{"metodo":"histograma"},REPO)}
+            else:
+                modelos = modelos_en_vivo(r.muestras,self.args)
             destino = self.carpeta/f"galeria-{r.intentos}"
             destino.mkdir()
             for i, muestra in enumerate(r.muestras,1):
@@ -156,7 +175,7 @@ class BancoVision:
             self.indice = None
             self.objetivo_valido = False
         elif accion in ("iniciar_seguimiento","reanudar"):
-            if self.ros_simulacion and accion == "reanudar" and self.sesion.coincidencias_reencuentro < 3:
+            if self.reanudacion_manual and accion == "reanudar" and self.sesion.coincidencias_reencuentro < 3:
                 raise ValueError("Espera tres coincidencias consecutivas antes de reanudar")
             if not self.sesion.accion(accion,ahora,objetivo=self.objetivo_valido):
                 raise ValueError(self.sesion.mensaje)
@@ -168,6 +187,8 @@ class BancoVision:
     def procesar(self, frame, cajas, ahora, captura_ns=None):
         if ahora-self.ultimo_frame_t >= .35:
             self.sesion.coincidencias_reencuentro = 0
+            self.distancia.previa = None
+            self.distancia.historial.clear()
         self.ultimo = (frame,cajas)
         self.ultimo_frame_t = ahora
         # Solo el hilo de vision cambia el estado. Las peticiones caducadas no se ejecutan.
@@ -205,7 +226,7 @@ class BancoVision:
         self.objetivo_valido = candidato is not None
         siguiendo = self.sesion.actualizar(ahora,personas=1 if self.indice is not None else 0,
                                           objetivo=self.objetivo_valido)
-        if self.ros_simulacion and r.estado == "perdido":
+        if self.reanudacion_manual and r.estado == "perdido":
             n = self.sesion.coincidencias_reencuentro + 1 if self.objetivo_valido else 0
             self.sesion.coincidencias_reencuentro = min(3,n)
             self.sesion.mensaje = ("Objetivo recuperado. Pulsa Reanudar seguimiento visual" if n >= 3
@@ -238,6 +259,12 @@ class BancoVision:
                         cv2.rectangle(hoja,(x*64+1,y*112+1),(x*64+20,y*112+15),(0,0,0),-1)
                         cv2.putText(hoja,str(i+1),(x*64+3,y*112+12),cv2.FONT_HERSHEY_SIMPLEX,.32,(255,255,255),1)
                     self.revision = {"jpeg":jpeg(hoja),"ancho":384,"alto":448,"recortes":len(r.muestras)}
+        galeria = f"{self.prefijo}:galeria-{r.intentos}" if self.identificador is not None else None
+        fin_calibracion = self.distancia.fin
+        self.distancia.actualizar(cajas[candidato] if candidato is not None else None,
+                                 frame.shape[1],frame.shape[0],ahora,galeria)
+        if fin_calibracion is not None and self.distancia.fin is None:
+            guardar_json(self.carpeta/"calibracion-distancia.json",self.distancia.estado())
         self.secuencia += 1
         frame_id = f"{self.prefijo}:{self.secuencia}"
         self.historial.append({"frame_id":frame_id,"tiempo":ahora,"cajas":list(cajas)})
@@ -245,7 +272,7 @@ class BancoVision:
         self.snapshot = {"frame_id":frame_id,"jpeg":jpeg(frame),"ancho":frame.shape[1],
             "alto":frame.shape[0],"cajas":cajas,"seleccionado":seleccionado,
             "objetivo":candidato if siguiendo else None,"candidato_identidad":candidato,
-            "distancias":distancias,"motivo":motivo,
+            "distancias":distancias,"motivo":motivo,"distancia":self.distancia.estado(),
             "estado":self.estado(ahora)}
         if self.publicador_ros is not None:
             from software.comunicacion.vision_ros import observacion
@@ -347,17 +374,28 @@ def manejador(banco):
                 self.responder(200 if datos else 503,datos or {"error":banco.error or "Preparando camara o revision"})
 
         def do_POST(self):
-            if self.path not in ("/api/enrolamiento","/api/vision/seleccionar","/api/webrtc/offer","/api/webrtc/cerrar"):
+            controles=("/api/control/modo","/api/control/habilitar","/api/control/manual","/api/control/parar")
+            if self.path not in ("/api/enrolamiento","/api/vision/seleccionar","/api/webrtc/offer","/api/webrtc/cerrar","/api/calibracion-distancia")+controles:
                 self.close_connection = True
                 return self.responder(403,{"error":"Movimiento restringido; este servidor es solo de vision"})
             try:
                 longitud = int(self.headers.get("Content-Length","0"))
-                limite = 131072 if self.path=="/api/webrtc/offer" else 4096
+                limite = 131072 if self.path in ("/api/webrtc/offer","/api/calibracion-distancia") else 4096
                 if not 0 < longitud <= limite:
                     raise ValueError("Solicitud invalida")
                 datos = json.loads(self.rfile.read(longitud))
                 if not isinstance(datos,dict):
                     raise ValueError("Se requiere objeto JSON")
+                if self.path in controles:
+                    if not banco.operativo or banco.publicador_ros is None:
+                        return self.responder(403,{"error":"Reiniciar con --ros-operativo para controlar"})
+                    datos["accion"]=self.path.rsplit("/",1)[1]
+                    resultado=banco.publicador_ros.solicitar(datos)
+                    return self.responder(200,resultado)
+                if self.path=="/api/calibracion-distancia":
+                    datos["accion"]="validar_distancia" if datos.get("accion")=="validar" else "calibrar_distancia"
+                if banco.operativo and self.path in ("/api/enrolamiento","/api/vision/seleccionar","/api/calibracion-distancia"):
+                    banco.publicador_ros.detener_y_confirmar()
                 if self.path.startswith("/api/webrtc/"):
                     if banco.webrtc is None:
                         return self.responder(503,{"error":"Reinicia servidor con --webrtc e instala requirements-webrtc.txt"})
@@ -387,7 +425,9 @@ def main():
     parser.add_argument("--parametros",help="umbrales.json o auto")
     parser.add_argument("--umbral",type=float)
     parser.add_argument("--margen",type=float)
-    parser.add_argument("--ros-simulacion",action="store_true",
+    ros = parser.add_mutually_exclusive_group()
+    ros.add_argument("--ros-operativo",action="store_true",help="Gateway ROS operativo, requiere supervisor y puente L2")
+    ros.add_argument("--ros-simulacion",action="store_true",
                         help="Publicar observaciones ROS; reanudacion manual, sin ESP ni motores")
     parser.add_argument("--webrtc",action="store_true",help="Video local VP8 por WebRTC/UDP50000-50009")
     parser.add_argument("--descargar-modelo",action="store_true")
@@ -399,7 +439,7 @@ def main():
     try:
         if not 1<=args.puerto<=65535 or args.camara<0:
             raise ValueError("Puerto o camara fuera de rango")
-        if args.ros_simulacion and args.metodo != "histograma":
+        if (args.ros_simulacion or args.ros_operativo) and args.metodo != "histograma":
             raise ValueError("La integracion ROS operativa utiliza histograma")
         if args.metodo=="cnn_reid":
             from .reid_openvino import configuracion, descargar
@@ -418,9 +458,13 @@ def main():
         carpeta = REPO/"datos/enrolamientos"/datetime.now().strftime("movil-%Y%m%d-%H%M%S-%f")
         carpeta.mkdir(parents=True)
         banco = BancoVision(args,carpeta)
-        if args.ros_simulacion:
-            from software.comunicacion.vision_ros import PublicadorVision
-            publicador_ros = PublicadorVision()
+        if args.ros_simulacion or args.ros_operativo:
+            if args.ros_operativo:
+                from software.comunicacion.gateway_ros import GatewayOperativo
+                publicador_ros = GatewayOperativo()
+            else:
+                from software.comunicacion.vision_ros import PublicadorVision
+                publicador_ros = PublicadorVision()
             banco.publicador_ros = publicador_ros
         if args.webrtc:
             try:
@@ -437,7 +481,7 @@ def main():
         server.daemon_threads = True
         hilo = threading.Thread(target=banco.ejecutar,daemon=True)
         hilo.start()
-        print(f"NUC vision :{args.puerto}. Movimiento restringido. Datos: {carpeta}",flush=True)
+        print(f"NUC vision {args.host}:{args.puerto}. ROS operativo={args.ros_operativo}. Datos: {carpeta}",flush=True)
         try:
             server.serve_forever(poll_interval=.2)
         except KeyboardInterrupt:

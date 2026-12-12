@@ -1,5 +1,9 @@
 # Inventario y diseño físico preliminar
 
+## Cableado comunicado como funcional — 2026-12-12
+
+Usuario confirma problema de pines resuelto y entrega código: izquierdo RPWM17/LPWM16/R_EN15/L_EN7; derecho RPWM9/**LPWM18**/R_EN11/L_EN12. Mantener este mapa para la próxima adaptación de dos IBT-2; no reutilizar GPIO10 derecho ni la propuesta anterior GPIO4/5/6/8 izquierdo. [Plan operativo](../docs/trabajo/integracion-operativa-app-ros-esp.md). Movimiento de banco informado por usuario, sin afirmar validación ROS, velocidades ni capacidad de corriente.
+
 ## Actualización vigente — 2026-12-09
 
 Usuario confirma retirada del L298N y disponibilidad de dos drivers azules, uno por lado con dos motores en paralelo; identificar la segunda placa antes de cerrar el esquema IBT-2/BTS7960. No asumir 30 A continuos. Cómputo vigente: NUC11PAHi3, i3-1115G4, 8 GB RAM, Ubuntu 24.04 Desktop; cámara Logitech C925e; controlador ESP32-S3. Ver [plan, pines propuestos y comprobaciones](../docs/trabajo/integracion-ros-histograma.md). Fuente de 30 A y sensores/encoders no confirmados. Las secciones anteriores conservadas a continuación son históricas.

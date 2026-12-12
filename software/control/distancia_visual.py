@@ -1,0 +1,112 @@
+"""Distancia monocular calibrada por galeria; no identifica obstaculos."""
+import math
+import statistics
+import uuid
+from collections import deque
+
+
+class DistanciaVisual:
+    def __init__(self):
+        self.reiniciar()
+
+    def reiniciar(self):
+        self.id = uuid.uuid4().hex
+        self.galeria = None
+        self.geometria = None
+        self.fin = None
+        self.alturas = []
+        self.referencia = None
+        self.previa = None
+        self.historial = deque(maxlen=3)
+        self.validada = False
+        self.mensaje = 'Sin calibracion'
+        self.ultimo = self.invalida('sin_calibracion')
+
+    def invalida(self, motivo):
+        return dict(distancia_m=None, distancia_instantanea_m=None, distancia_m_valida=False,
+                    distancia_validada=self.validada, calibracion_id=self.id, motivo_distancia=motivo)
+
+    def iniciar(self, ahora, galeria, geometria):
+        if not galeria:
+            raise ValueError('Primero aprobar galeria e identificar objetivo')
+        self.reiniciar()
+        self.galeria, self.geometria, self.fin = galeria, tuple(geometria), ahora+3
+        self.mensaje = 'Permanece erguido a 1,5 m durante 3 segundos'
+
+    def actualizar(self, caja, ancho, alto, ahora, galeria):
+        if self.galeria and (galeria != self.galeria or (ancho, alto) != self.geometria):
+            self.reiniciar()
+        usable = (caja is not None and len(caja) == 4 and
+                  all(type(v) in (int,float) and math.isfinite(v) for v in caja) and
+                  caja[0] >= 5 and caja[1] >= 5 and caja[2] <= ancho-5 and caja[3] <= alto-5 and
+                  caja[2] > caja[0] and caja[3] > caja[1])
+        h = caja[3]-caja[1] if usable else None
+        if self.fin is not None:
+            if ahora < self.fin:
+                if usable:
+                    self.alturas.append(h)
+            else:
+                self.fin = None
+                if len(self.alturas) >= 20:
+                    self.referencia = statistics.median(self.alturas)
+                    self.mensaje = 'Calibrado. Falta validacion supervisada para avance fisico'
+                else:
+                    self.mensaje = 'Fallo: menos de 20 recuadros validos. Repetir calibracion'
+            self.ultimo = self.invalida('calibrando' if self.fin else 'calibracion_finalizada')
+            return self.ultimo
+        if not self.referencia or not usable:
+            self.previa = None
+            self.historial.clear()
+            self.ultimo = self.invalida('sin_calibracion' if not self.referencia else 'cuerpo_no_valido')
+            return self.ultimo
+        salto = self.previa is not None and abs(h-self.previa)/self.previa > .25
+        self.previa = h
+        if salto:
+            self.historial.clear()
+            self.ultimo = self.invalida('salto_altura')
+            return self.ultimo
+        instantanea = 1.5*self.referencia/h
+        self.historial.append(instantanea)
+        if len(self.historial) < 3:
+            self.ultimo = self.invalida('estabilizando')
+        else:
+            self.ultimo = dict(distancia_m=statistics.median(self.historial),
+                distancia_instantanea_m=instantanea, distancia_m_valida=True,
+                distancia_validada=self.validada, calibracion_id=self.id, motivo_distancia='estimacion_visual')
+        return self.ultimo
+
+    def aceptar_validacion(self, informe):
+        self.validada = False
+        if not isinstance(informe,dict):
+            raise ValueError("Informe debe ser un objeto")
+        if informe.get('calibracion_id') != self.id or not self.referencia:
+            raise ValueError('Informe de otra calibracion')
+        filas = informe.get('tomas', [])
+        esperadas = {(d, r) for d in (1.2,1.5,1.8,2.2) for r in (1,2,3)}
+        if not isinstance(filas,list) or len(filas)!=12 or any(not isinstance(x,dict) for x in filas):
+            raise ValueError('Tomas invalidas')
+        if any(type(x.get('real_m')) not in (int,float) or not math.isfinite(x['real_m']) or
+               type(x.get('repeticion')) is not int for x in filas):
+            raise ValueError('Referencia humana invalida')
+        if {(x.get('real_m'),x.get('repeticion')) for x in filas} != esperadas:
+            raise ValueError('Faltan tres tomas por distancia')
+        for fila in filas:
+            valores = fila.get('estimaciones', [])
+            if not isinstance(valores,list) or len(valores) < 20 or any(type(v) not in (float,int) or not math.isfinite(v) for v in valores):
+                raise ValueError('Toma insuficiente o invalida')
+            if sum(abs(v-fila['real_m']) <= .2+1e-9 for v in valores)/len(valores) < .9:
+                raise ValueError('Error de distancia excedido')
+        o = informe.get('oclusiones', [])
+        if not isinstance(o,list) or len(o) < 2 or any(not isinstance(x,dict) for x in o):
+            raise ValueError('Oclusiones invalidas')
+        if any(type(x.get('frames')) is not int or x['frames'] < 10 or
+                              x.get('avances_indebidos') != 0 for x in o):
+            raise ValueError('Falta validar oclusion sin avance indebido')
+        self.validada = True
+        self.mensaje = 'Validacion supervisada registrada para esta calibracion'
+        return True
+
+    def estado(self):
+        return {**self.ultimo, 'calibracion_id':self.id, 'distancia_validada':self.validada,
+                'calibrando':self.fin is not None, 'muestras_calibracion':len(self.alturas),
+                'altura_referencia_px':self.referencia, 'mensaje':self.mensaje}

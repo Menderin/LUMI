@@ -96,3 +96,15 @@ Visión conserva vídeos, galerías y decisiones en `datos/enrolamientos/movil-*
 Pruebas locales: ocho casos nuevos más regresión de servidor móvil, enrolamiento comparable y protocolo base. La prueba real CNN que requiere `LUMI_REID_XML` se omite sin pesos; no afecta al identificador seleccionado. Resultado observado: 24 pruebas ejecutadas, 23 correctas y 1 omitida por falta de pesos CNN. `git diff --check` correcto; ayuda del supervisor comprobada.
 
 Pendiente en NUC: intercambio DDS real, descubrimiento de temas, caducidad bajo carga y sesión completa con Logitech/Android. No se ejecutó cámara, ROS real ni movimiento desde este equipo Windows. La integración USB, el nuevo firmware de dos drivers y la distancia segura siguen pendientes.
+
+## Diagnóstico de conexión Android 0.9 tras integrar ROS
+
+El operador confirmó respuesta local `/api/estado`: espera, histograma, 10 FPS, 33,7 ms, error nulo, cámara activa, WebRTC y ros_simulacion verdaderos. Esto confirma el servicio local, no la accesibilidad desde el teléfono.
+
+Se comparó el commit `d93f8e5` con `7bd4cc7`: conservan host por defecto 0.0.0.0, TCP8080, rutas HTTP y contrato lumi-vision-nuc-v1. Android 0.9 sigue abriendo HTTP sobre Network Wi-Fi y comprobando ese contrato. No requiere APK nuevo para la opción ROS. La inicialización ROS previa al bind puede impedir el arranque si falla, pero ya no explica el intento actual una vez que responde el JSON local.
+
+Prueba local adicional con BancoVision en modo ROS y publicador de observaciones sustituido por un receptor de prueba: servidor HTTP real sobre 0.0.0.0, GET /api/estado 200, contrato esperado por Android, GET JPEG con metadatos 200 y publicación de observación conservada. No prueba DDS, el Wi-Fi real ni el firewall del NUC.
+
+La documentación previa de WebRTC registra INPUT restrictivo y permisos temporales para TCP8080/UDP50000–50009. El mismo hotspot no garantiza conservar esos permisos tras reiniciar. Hipótesis pendiente: bloqueo entrante o red/ruta del teléfono; no afirmar causa confirmada ni conexión resuelta sin prueba desde el móvil.
+
+Comprobar `ss -ltnp | grep ':8080'` en el NUC: debe escuchar en 0.0.0.0:8080 con el comando documentado. Comparar localhost y 10.42.0.1. Si escucha solo en 127.0.0.1, reiniciar con --host 0.0.0.0. Si escucha en todas las interfaces y falla desde el teléfono, inspeccionar `sudo iptables -nvL INPUT --line-numbers` y probar un permiso TCP8080 acotado a wlo1/subred del hotspot como en el documento WebRTC. No desactivar ni vaciar firewall. No guardar reglas permanentemente sin identificar su gestor actual. Si HTTP funciona pero falta vídeo, revisar después el rango UDP; son pruebas diferentes.

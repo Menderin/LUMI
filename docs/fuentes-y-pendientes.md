@@ -1,5 +1,9 @@
 # Fuentes, estado y decisiones pendientes
 
+## Consulta vigente — 2026-12-12
+
+GitHub feat/pipeline-percepcion en d93f8e5; integración en Backlog y pérdida en To Do según Trello. Usuario confirma corrección del pin LPWM derecho aGPIO18 y pide plan previo a adaptar su código de motores a ROS. [Plan operativo y diferencias con banco antiguo](trabajo/integracion-operativa-app-ros-esp.md). No se modificaron tarjetas ni comportamiento de hardware.
+
 ## Consulta vigente — 2026-12-09
 
 GitHub `feat/pipeline-percepcion` y copia local en `7bd4cc7`; HU de pérdida en To Do, HU de integración en Backlog. Petición actual fija histograma, NUC y dos drivers azules, sustituyendo las alternativas históricas siguientes. [Plan, evidencia y pendientes de integración](trabajo/integracion-ros-histograma.md). Trello aún menciona Pi 5 en integración y deja por acordar tolerancia de pérdida; reconciliar con gestión antes de declarar cumplimiento. No se modificaron tarjetas.

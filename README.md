@@ -18,3 +18,8 @@ El MVP valida enrolamiento, identidad, seguimiento y distancia sobre superficies
 - [Evaluación de IA](docs/evaluacion-ia.md)
 - [Fuentes y decisiones pendientes](docs/fuentes-y-pendientes.md)
 - [Flujo ODD para agentes](Agents/ODD.md)
+
+
+## Integración 0.10.0 — app, ROS y dos drivers
+
+[Guía de ejecución y verificación](docs/trabajo/integracion-010.md). Arranque único en NUC con `python herramientas/iniciar_robot.py --perfil simulacion`, después de cargar Jazzy y el entorno. Firmware L2 con LPWM derecho GPIO18; perfiles seco/potencia explícitos. Código integrado y compilado localmente; puesta en marcha física pendiente.

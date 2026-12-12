@@ -7,6 +7,7 @@ def observacion(snapshot, sesion, captura_ns, galeria):
     cajas = snapshot["cajas"]
     valida = type(candidato) is int and 0 <= candidato < len(cajas)
     caja = cajas[candidato] if valida else None
+    distancia = snapshot.get("distancia", {})
     return {"v": 1, "sesion": sesion, "frame_id": snapshot["frame_id"],
             "secuencia": int(snapshot["frame_id"].rsplit(":", 1)[1]),
             "captura_unix_ns": captura_ns, "galeria": galeria,
@@ -16,7 +17,9 @@ def observacion(snapshot, sesion, captura_ns, galeria):
             "x_normalizada": (caja[0]+caja[2])/(2*snapshot["ancho"]) if valida else None,
             "distancia_histograma": float(snapshot["distancias"][candidato]) if valida else None,
             "motivo": snapshot["motivo"], "distancia_m": None,
-            "distancia_m_valida": False, "movimiento_habilitado": False}
+            "distancia_m_valida": False, "movimiento_habilitado": False,
+            **{k:distancia[k] for k in ("distancia_m","distancia_instantanea_m","distancia_m_valida",
+                                      "distancia_validada","calibracion_id","calibrando") if k in distancia}}
 
 
 class PublicadorVision:

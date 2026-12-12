@@ -1,0 +1,206 @@
+"""Autoridad unica de mando. Logica comprobable sin ROS ni hardware."""
+import math
+import uuid
+from .direccion_simulada import DireccionSimulada
+
+
+def entero(v, lo, hi):
+    return type(v) is int and lo <= v <= hi
+
+
+class ControlOperativo:
+    def __init__(self, perfil='simulacion', limite=600):
+        if perfil not in ('simulacion','seco','potencia') or not entero(limite,1,600):
+            raise ValueError('Perfil/limite invalido')
+        self.perfil, self.limite = perfil, limite
+        self.sesion = uuid.uuid4().hex
+        self.modo = 'detenido'
+        self.habilitado = False
+        self.rearme_id = None
+        self.obs = self.base = None
+        self.obs_t = self.base_t = -1e9
+        self.ultima_obs = {}
+        self.base_boot = None
+        self.manual = (0,0)
+        self.gesto = None
+        self.gestos = {}
+        self.manual_t = -1e9
+        self.avanzando = False
+        self.direccion = DireccionSimulada()
+        self.secuencia = 0
+        self.motivo = 'arranque'
+        self.rearme_visto = False
+        self.rearme_desde = -1e9
+        self.resultados = {}
+        self.percepcion_sesion = None
+
+    def parar(self, motivo='parada'):
+        self.habilitado = False
+        self.rearme_id = None
+        self.rearme_visto = False
+        self.manual = (0,0)
+        if self.gesto:
+            self.gestos[self.gesto] = (self.gestos.get(self.gesto,(0,False))[0], True)
+        self.gesto = None
+        self.avanzando = False
+        self.direccion.actualizar(None,1)
+        self.motivo = motivo
+
+    def observar(self, d, ahora_ns, ahora):
+        try:
+            if not isinstance(d,dict) or d.get('v') != 1 or d.get('metodo') != 'histograma':
+                raise ValueError('observacion_invalida')
+            if not entero(d.get('captura_unix_ns'),1,2**63-1) or not 0 <= (ahora_ns-d['captura_unix_ns'])/1e9 < .35:
+                raise ValueError('observacion_caducada')
+            sesion, seq = d.get('sesion'), d.get('secuencia')
+            if not isinstance(sesion,str) or not entero(seq,1,2**63-1) or seq <= self.ultima_obs.get(sesion,0):
+                raise ValueError('observacion_repetida')
+            if type(d.get('identidad_valida')) is not bool:
+                raise ValueError('identidad_invalida')
+            if d['identidad_valida']:
+                x=d.get('x_normalizada')
+                if type(x) not in (int,float) or not math.isfinite(x) or not 0 <= x <= 1:
+                    raise ValueError('posicion_invalida')
+            self.ultima_obs[sesion] = seq
+            clave=(sesion,d.get('galeria'))
+            if self.percepcion_sesion is not None and clave != self.percepcion_sesion:
+                self.parar('galeria_o_vision_cambiada')
+            self.percepcion_sesion=clave
+            self.obs, self.obs_t = dict(d), ahora
+            if d.get('estado') in ('preparando','enrolando','procesando','revision') or d.get('calibrando'):
+                self.parar('enrolamiento_o_calibracion')
+                self.modo='detenido'
+            elif self.modo == 'seguimiento' and (not d['identidad_valida'] or d.get('estado') != 'siguiendo'):
+                self.parar('objetivo_perdido_o_ambiguo')
+                self.modo='perdido'
+        except (ValueError,TypeError,KeyError) as e:
+            self.obs=None
+            self.parar(str(e))
+            if self.modo == 'seguimiento': self.modo='perdido'
+
+    def feedback(self, d, ahora):
+        from software.comunicacion.protocolo_l2 import validar_estado
+        validar_estado(d)
+        if self.base_boot is not None and self.base_boot != d['boot']:
+            self.parar('reinicio_esp')
+        self.base_boot=d['boot']
+        self.base, self.base_t = dict(d), ahora
+        if self.habilitado and d['armed']:
+            self.rearme_visto=True
+        if self.habilitado and self.rearme_visto and not d['armed']:
+            self.parar('base_desarmada')
+
+    def fresca(self, ahora_ns, ahora):
+        return (self.obs is not None and 0 <= ahora-self.obs_t < .35 and
+                0 <= (ahora_ns-self.obs['captura_unix_ns'])/1e9 < .35)
+
+    def solicitar(self, d, ahora_ns, ahora):
+        identificador=d.get('id')
+        if not isinstance(identificador,str) or not 1 <= len(identificador) <= 128:
+            return {'ok':False,'error':'ID de solicitud invalido','id':identificador}
+        if identificador in self.resultados:
+            return self.resultados[identificador]
+        try:
+            accion=d.get('accion')
+            if accion == 'parar':
+                self.parar('operador'); self.modo='detenido'
+            else:
+                if d.get('sesion_control') != self.sesion:
+                    raise ValueError('Sesion de control antigua')
+                if not entero(d.get('emitido_unix_ns'),1,2**63-1) or not 0 <= (ahora_ns-d['emitido_unix_ns'])/1e9 < .3:
+                    raise ValueError('Solicitud caducada')
+                if accion == 'modo':
+                    modo=d.get('modo')
+                    if modo not in ('manual','seguimiento','detenido'):
+                        raise ValueError('Modo invalido')
+                    self.parar('cambio_modo'); self.modo=modo
+                elif accion == 'habilitar':
+                    if self.habilitado: raise ValueError('Ya habilitado')
+                    if self.modo not in ('manual','seguimiento') or not self.fresca(ahora_ns,ahora):
+                        raise ValueError('Modo o camara no vigente')
+                    if self.obs.get('estado') in ('preparando','enrolando','procesando','revision') or self.obs.get('calibrando'):
+                        raise ValueError('Captura/revision activa')
+                    if self.base is None or not 0 <= ahora-self.base_t < .2:
+                        raise ValueError('Sin base vigente')
+                    if self.perfil != 'potencia' and not self.base['dry_run']:
+                        raise ValueError('Firmware de potencia en perfil sin potencia')
+                    if self.perfil == 'potencia' and self.base['dry_run']:
+                        raise ValueError('Firmware sin potencia: usar perfil seco')
+                    if self.modo=='seguimiento' and (not self.obs['identidad_valida'] or self.obs.get('estado')!='siguiendo'):
+                        raise ValueError('Iniciar/reanudar primero la sesion visual')
+                    self.habilitado=True; self.rearme_id=uuid.uuid4().hex; self.rearme_visto=False; self.rearme_desde=ahora
+                    self.manual=(0,0); self.gesto=None; self.manual_t=ahora
+                elif accion=='manual':
+                    if not self.habilitado or self.modo!='manual' or d.get('rearme_id')!=self.rearme_id:
+                        raise ValueError('Mando deshabilitado o rearme antiguo')
+                    g, seq=d.get('gesto'), d.get('seq')
+                    if not isinstance(g,str) or not 1 <= len(g) <= 100 or not entero(seq,1,2**31-1):
+                        raise ValueError('Gesto invalido')
+                    prev, cerrado=self.gestos.get(g,(0,False))
+                    if cerrado or seq<=prev:
+                        raise ValueError('Gesto cerrado o secuencia antigua')
+                    i,r=d.get('izquierda'),d.get('derecha')
+                    if not entero(i,-self.limite,self.limite) or not entero(r,-self.limite,self.limite):
+                        raise ValueError('Duty invalido')
+                    if self.gesto is not None and self.gesto!=g and (i or r):
+                        raise ValueError('Otro gesto sigue activo')
+                    self.gestos[g]=(seq,not(i or r))
+                    self.gesto=g if i or r else None
+                    self.manual=(i,r); self.manual_t=ahora
+                else:
+                    raise ValueError('Accion desconocida')
+            res={'ok':True,'id':identificador,'aceptada':True}
+        except (ValueError,TypeError,KeyError) as e:
+            res={'ok':False,'id':identificador,'error':str(e)}
+        self.resultados[identificador]=res
+        if len(self.resultados)>256: self.resultados.pop(next(iter(self.resultados)))
+        return res
+
+    def evaluar(self, ahora_ns, ahora):
+        i=r=0
+        if self.habilitado:
+            if not self.rearme_visto and ahora-self.rearme_desde>=.5:
+                self.parar('rearme_no_confirmado')
+            elif self.base is None or not 0 <= ahora-self.base_t < .2:
+                self.parar('sin_feedback_base')
+            elif not self.fresca(ahora_ns,ahora):
+                self.parar('camara_caducada')
+                if self.modo=='seguimiento': self.modo='perdido'
+            elif self.modo=='manual':
+                if self.gesto and ahora-self.manual_t>=.3:
+                    self.parar('gesto_caducado')
+                else:
+                    i,r=self.manual
+            elif self.modo=='seguimiento':
+                o=self.obs
+                if not o['identidad_valida'] or o.get('estado')!='siguiendo':
+                    self.parar('objetivo_perdido'); self.modo='perdido'
+                else:
+                    d=o.get('distancia_m'); raw=o.get('distancia_instantanea_m')
+                    valido=(o.get('distancia_m_valida') is True and type(d) in (int,float) and
+                            math.isfinite(d) and 1.2 <= d <= 2.2 and type(raw) in (int,float) and
+                            math.isfinite(raw) and raw>1.2)
+                    if not valido:
+                        self.avanzando=False; self.motivo='distancia_invalida_o_cercana'
+                    elif self.perfil=='potencia' and o.get('distancia_validada') is not True:
+                        self.avanzando=False; self.motivo='validacion_distancia_pendiente'
+                    else:
+                        x=o['x_normalizada']
+                        zona=self.direccion.actualizar((x,0,x,1),1)['zona']
+                        if zona=='izquierda': i,r=-self.limite,self.limite; self.avanzando=False
+                        elif zona=='derecha': i,r=self.limite,-self.limite; self.avanzando=False
+                        else:
+                            if d>1.8: self.avanzando=True
+                            if d<=1.5: self.avanzando=False
+                            if self.avanzando: i=r=self.limite
+                        self.motivo='objetivo_valido'
+        if not self.habilitado: i=r=0
+        self.secuencia+=1
+        return dict(v=2,sesion=self.sesion,secuencia=self.secuencia,emitido_unix_ns=ahora_ns,
+                    habilitar=self.habilitado,rearme_id=self.rearme_id,izquierda=i,derecha=r)
+
+    def estado(self, ahora):
+        base=self.base if self.base is not None and 0 <= ahora-self.base_t < .2 else None
+        return dict(v=1,sesion_control=self.sesion,modo=self.modo,habilitado=self.habilitado,
+                    rearme_id=self.rearme_id,perfil=self.perfil,motivo=self.motivo,base=base,
+                    limite_pwm=self.limite,vision_estado=self.obs.get("estado") if self.obs else None,movimiento_habilitado=bool(self.habilitado and base and base['armed'] and not base['dry_run']))

@@ -1,5 +1,7 @@
 # Integración NUC–ROS 2–ESP32-S3 con histograma
 
+Actualización 2026-12-12: el [plan operativo app–ROS–ESP](integracion-operativa-app-ros-esp.md) prevalece para firmware, contratos y pines. Izquierdo17/16/15/7 y derecho9/18/11/12; el mapa propuesto el09 siguiente es histórico.
+
 Fecha: 2026-12-09. Estado: plan de integración; no habilita movimiento ni cambia firmware.
 
 ## Decisión y resultado esperado

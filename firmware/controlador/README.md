@@ -38,3 +38,8 @@ Consultar [red, app y pruebas de canal A](../../hardware/conexiones/banco-wifi-m
 
 
 En banco Wi-Fi, actualizar firmware y app 0.5.0 juntos. Contrato vigente, semántica del watchdog y pruebas: [protocolo V2](../../docs/trabajo/banco-protocolo-v2.md).
+
+
+## Firmware Arduino integrado L2
+
+Para el montaje vigente de dos IBT-2 usar [integrado_l2](integrado_l2/README.md): izquierdo17/16/15/7, derecho9/18/11/12. [Arranque y comprobaciones](../../docs/trabajo/integracion-010.md). Perfiles seco por defecto y potencia explícita; no cargar automáticamente la variante histórica L298N/Wi-Fi.

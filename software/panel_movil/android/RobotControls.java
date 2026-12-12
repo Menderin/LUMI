@@ -1,0 +1,181 @@
+package cl.lumi.panel;
+
+import android.app.Activity;
+import android.graphics.*;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.util.UUID;
+import java.util.concurrent.*;
+
+/** Mando NUC; una sola peticion manual en vuelo, STOP por ejecutor separado. */
+final class RobotControls {
+    interface Transport {
+        JSONObject request(String path,JSONObject body)throws Exception;
+        boolean ready();
+        boolean videoFresh();
+    }
+    private final Activity activity;
+    private final Transport transport;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private final ExecutorService actions=Executors.newSingleThreadExecutor();
+    private final ExecutorService manual=Executors.newSingleThreadExecutor();
+    private final ExecutorService stops=Executors.newSingleThreadExecutor();
+    private volatile JSONObject state=new JSONObject();
+    private volatile boolean inFlight=false, closed=false;
+    private boolean foreground=true, touching=false;
+    private String gesture,token,session;
+    private int left=0,right=0,sequence=0;
+    private final LinearLayout panel;
+    private final TextView status;
+    private final Button enable,calibrate;
+    private final Stick stick;
+
+    RobotControls(Activity a,LinearLayout parent,Transport t){
+        activity=a;transport=t;
+        Button open=button(parent,"Control manual");
+        panel=new LinearLayout(a);panel.setOrientation(1);panel.setVisibility(View.GONE);parent.addView(panel);
+        open.setOnClickListener(v->{
+            boolean show=panel.getVisibility()!=View.VISIBLE;
+            panel.setVisibility(show?View.VISIBLE:View.GONE);
+            if(!show){stop();return;}
+            if(transport.ready()) action("/api/control/modo",body("modo","manual"));
+        });
+        status=new TextView(a);status.setTextColor(0xff183f35);status.setText("Control detenido");
+        status.setPadding(4,8,4,8);panel.addView(status);
+        enable=button(panel,"Habilitar mando");
+        enable.setOnClickListener(v->action("/api/control/habilitar",new JSONObject()));
+        stick=new Stick(a);panel.addView(stick,new LinearLayout.LayoutParams(-1,dp(164)));
+        LinearLayout rotations=new LinearLayout(a);panel.addView(rotations);
+        hold(button(rotations,"↶ Eje"),-1,1);
+        hold(button(rotations,"Eje ↷"),1,-1);
+        Button stop=button(parent,"DETENER ROBOT");stop.setTextColor(0xffa51c30);
+        stop.setOnClickListener(v->stop());
+        calibrate=button(parent,"Calibrar distancia · 1,5 m");
+        calibrate.setOnClickListener(v->{stop();action("/api/calibracion-distancia",body("accion","iniciar"));});
+        ui.post(tick);
+    }
+    private int dp(int x){return Math.round(x*activity.getResources().getDisplayMetrics().density);}
+    private Button button(LinearLayout parent,String text){
+        Button b=new Button(activity);b.setText(text);b.setAllCaps(false);b.setMinHeight(dp(48));
+        b.setContentDescription(text);
+        if(parent.getOrientation()==LinearLayout.HORIZONTAL)parent.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+        else parent.addView(b,new LinearLayout.LayoutParams(-1,-2));
+        return b;
+    }
+    private JSONObject body(String k,Object v){JSONObject o=new JSONObject();try{o.put(k,v);}catch(JSONException ignored){}return o;}
+    private JSONObject envelope(JSONObject b)throws JSONException{
+        b.put("id",UUID.randomUUID().toString());
+        b.put("sesion_control",state.optString("sesion_control"));return b;
+    }
+    void update(JSONObject root){
+        JSONObject next=root.optJSONObject("control");
+        state=next!=null?next:new JSONObject();
+        boolean ready=transport.ready()&&state.optBoolean("disponible");
+        enable.setEnabled(ready&&state.optString("modo").equals("manual")&&!state.optBoolean("habilitado"));
+        calibrate.setEnabled(transport.ready()&&(root.optString("estado").equals("listo")||root.optString("estado").equals("perdido")));
+        JSONObject b=state.optJSONObject("base");
+        String applied=b==null?"Sin feedback USB":("Aplicado I="+b.optInt("applied_left")+" D="+b.optInt("applied_right")+(b.optBoolean("dry_run")?" · sin potencia":""));
+        JSONObject d=root.optJSONObject("distancia");
+        String distance=d==null?"":("\nDistancia: "+(d.optBoolean("distancia_m_valida")?String.format(java.util.Locale.US,"%.2f m",d.optDouble("distancia_m")):d.optString("motivo_distancia"))+
+            (d.optBoolean("distancia_validada")?" · validada":" · sin validación física"));
+        status.setText(state.optString("modo","detenido")+" · "+state.optString("motivo","Sin supervisor")+"\n"+applied+distance+
+            (d!=null&&d.optBoolean("calibrando")?"\nCalibrando: permanece quieto a 1,5 m":""));
+        if(touching&&(!ready||!state.optBoolean("habilitado")||!state.optString("rearme_id").equals(token))) release();
+    }
+    boolean operativo(){return state.optBoolean("disponible");}
+    void follow(String accion){
+        release();
+        actions.execute(()->{
+            try{
+                transport.request("/api/enrolamiento",body("accion",accion));
+                JSONObject c=null;
+                long fin=SystemClock.elapsedRealtime()+2500;
+                while(SystemClock.elapsedRealtime()<fin){
+                    JSONObject root=transport.request("/api/estado",null);
+                    c=root.optJSONObject("control");
+                    if(c!=null&&c.optString("vision_estado").equals("siguiendo"))break;
+                    Thread.sleep(100);
+                }
+                if(c==null||!c.optString("vision_estado").equals("siguiendo"))throw new Exception("Esperando identidad vigente en ROS");
+                JSONObject modo=body("modo","seguimiento");modo.put("id",UUID.randomUUID().toString());modo.put("sesion_control",c.getString("sesion_control"));
+                transport.request("/api/control/modo",modo);
+                JSONObject h=body("id",UUID.randomUUID().toString());h.put("sesion_control",c.getString("sesion_control"));
+                transport.request("/api/control/habilitar",h);
+            }catch(Exception e){ui.post(()->{stop();Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show();});}
+        });
+    }
+    private void action(String path,JSONObject body){
+        if(!transport.ready())return;
+        try{envelope(body);}catch(JSONException e){return;}
+        actions.execute(()->{try{transport.request(path,body);}catch(Exception e){ui.post(()->Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show());}});
+    }
+    private void begin(int i,int d){
+        if(!transport.ready()||!transport.videoFresh()||!state.optBoolean("habilitado")||!state.optString("modo").equals("manual"))return;
+        if(!touching){gesture=UUID.randomUUID().toString();sequence=0;token=state.optString("rearme_id");session=state.optString("sesion_control");touching=true;}
+        int limit=state.optInt("limite_pwm",600);left=i*limit;right=d*limit;
+    }
+    private JSONObject manualBody(int i,int d)throws JSONException{
+        JSONObject o=new JSONObject();o.put("id",UUID.randomUUID().toString());o.put("sesion_control",session);
+        o.put("rearme_id",token);o.put("gesto",gesture);o.put("seq",++sequence);
+        o.put("izquierda",i);o.put("derecha",d);return o;
+    }
+    private void release(){
+        if(!touching)return;
+        touching=false;left=right=0;
+        try{JSONObject o=manualBody(0,0);stops.execute(()->{try{transport.request("/api/control/manual",o);}catch(Exception ignored){}});}catch(JSONException ignored){}
+    }
+    void stop(){
+        if(closed)return;
+        release();
+        if(!transport.ready())return;
+        JSONObject o=new JSONObject();try{envelope(o);}catch(JSONException ignored){}
+        stops.execute(()->{try{transport.request("/api/control/parar",o);}catch(Exception ignored){}});
+    }
+    private final Runnable tick=new Runnable(){public void run(){
+        if(foreground&&touching){
+            if(!transport.ready()||!transport.videoFresh()){stop();}
+            else if(!inFlight){
+                try{
+                    final JSONObject o=manualBody(left,right);final String g=gesture;inFlight=true;
+                    manual.execute(()->{try{transport.request("/api/control/manual",o);}catch(Exception e){ui.post(()->{if(touching&&g.equals(gesture)){stop();Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show();}});}
+                        finally{inFlight=false;}});
+                }catch(JSONException ignored){stop();}
+            }
+        }
+        if(foreground)ui.postDelayed(this,100);
+    }};
+    private void hold(Button b,int i,int d){b.setOnTouchListener((v,e)->{
+        if(e.getActionMasked()==MotionEvent.ACTION_DOWN){begin(i,d);return true;}
+        if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){release();v.performClick();return true;}
+        return true;
+    });}
+    void pause(){stop();foreground=false;ui.removeCallbacks(tick);}
+    void resume(){foreground=true;ui.removeCallbacks(tick);ui.post(tick);}
+    void close(){if(closed)return;pause();closed=true;actions.shutdownNow();manual.shutdownNow();stops.shutdown();}
+    private final class Stick extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float x=0,y=0;
+        Stick(Activity a){super(a);setContentDescription("Joystick manual. Arriba avanzar, abajo retroceder, lados curva. Soltar detiene.");}
+        protected void onDraw(Canvas c){
+            float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(cx,cy)*.8f;
+            p.setColor(0xffc9ded4);c.drawCircle(cx,cy,r,p);
+            p.setColor(0xff285d4a);c.drawCircle(cx+x*r*.65f,cy+y*r*.65f,r*.3f,p);
+        }
+        public boolean onTouchEvent(MotionEvent e){
+            getParent().requestDisallowInterceptTouchEvent(true);
+            if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){x=y=0;release();invalidate();performClick();return true;}
+            if(e.getActionMasked()==MotionEvent.ACTION_DOWN||e.getActionMasked()==MotionEvent.ACTION_MOVE){
+                float r=Math.min(getWidth(),getHeight())*.4f;
+                x=Math.max(-1,Math.min(1,(e.getX()-getWidth()/2f)/r));
+                y=Math.max(-1,Math.min(1,(e.getY()-getHeight()/2f)/r));
+                if(Math.max(Math.abs(x),Math.abs(y))<.2f)release();
+                else if(Math.abs(y)>=Math.abs(x))begin(y<0?1:-1,y<0?1:-1);
+                else begin(x<0?0:1,x<0?1:0);
+                invalidate();return true;
+            }
+            return true;
+        }
+        public boolean performClick(){super.performClick();return true;}
+    }
+}

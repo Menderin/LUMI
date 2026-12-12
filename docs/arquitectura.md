@@ -1,5 +1,9 @@
 # Arquitectura preliminar
 
+## Plan operativo vigente — 2026-12-12
+
+El [plan de integración app–ROS–ESP](trabajo/integracion-operativa-app-ros-esp.md) actualiza el anterior: firmware Arduino C++ basado en el ensayo del usuario, LPWM derecho GPIO18, tres nodos NUC, control exclusivo del supervisor y contrato de duty explícito mientras no haya velocidades calibradas. Primero firmware/USB en seco y mando manual desde app; avance autónomo condicionado a distancia validada. No hay integración física completada por esta documentación.
+
 ## Plan vigente de integración — 2026-12-09
 
 El [plan NUC–ROS–ESP con histograma](trabajo/integracion-ros-histograma.md) prevalece sobre las propuestas históricas siguientes: NUC Ubuntu 24.04, detector OpenVINO y reconocimiento HSV, ROS 2 en NUC, USB hacia ESP32-S3 y dos drivers azules por lados. L298N retirado. Integración física pendiente; validar primero pérdida y recuperación sin potencia.
@@ -117,3 +121,8 @@ La app 0.8.0 selecciona una persona sobre video y controla enrolamiento en el NU
 ## Video WebRTC nativo0.9.0
 
 [Transporte, arranque y prueba A/B](trabajo/webrtc-movil-nuc.md): servidor de vision con --webrtc, app nativa VP8 y HTTP para estado/enrolamiento; UDP50000-50009 del hotspot. Comparacion explicita conJPEG. Camara unica y movimiento restringido. Validacion fisica NUC/telefono pendiente.
+
+
+## Implementación operativa 0.10.0
+
+[Entradas, perfiles y evidencia](trabajo/integracion-010.md): tres nodos ROS conectados en código, app Java0.10, USB L2 y firmware Arduino para ambos IBT-2. Default simulado, máximo inicial60%, habilitación explícita y distancia condicionada a validación. Compilación local comprobada; DDS y actuación física pendientes en NUC/robot.

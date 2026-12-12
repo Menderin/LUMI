@@ -1,5 +1,9 @@
 # Guía de entrada para agentes de LUMI
 
+## Integración vigente — 2026-12-12
+
+Leer el [plan operativo app–ROS–ESP](docs/trabajo/integracion-operativa-app-ros-esp.md) antes de adaptar movimiento. Cableado confirmado por usuario: izquierdo RPWM17/LPWM16/R_EN15/L_EN7; derecho RPWM9/**LPWM18**/R_EN11/L_EN12. GPIO10 derecho queda histórico. Plan: Python/rclpy en NUC, Java Android, C++ Arduino en ESP y USB con versión de contrato explícita. Implementado en código local; ver guía0.10.0 al final. Validación física pendiente.
+
 ## Prioridad vigente — 2026-12-09
 
 Leer primero el [plan de integración ROS con histograma](docs/trabajo/integracion-ros-histograma.md). El equipo adopta histograma HSV para integración y conserva PCA/CNN como experimentos históricos. NUC + ESP32-S3 + dos drivers azules; L298N retirado. Pines nuevos son propuesta pendiente de comprobación. Validar pérdida/recuperación sin movimiento y mantener rearme físico explícito; no trasladar recuperación automática simulada a motores.
@@ -83,3 +87,8 @@ Ver [minimo frente a mediana de tres distancias](docs/trabajo/experimento-agrega
 ## Visión ROS en simulación
 
 Leer [arranque y contrato](docs/trabajo/vision-ros-simulacion.md). La opción --ros-simulacion del servidor móvil publica observaciones y exige reanudación manual. El supervisor solo publica /simulacion/*; nunca remapear a /base/cmd_vel para probar. Distancia métrica pendiente.
+
+
+## Implementación 0.10.0
+
+Leer [arranque, perfiles y evidencia](docs/trabajo/integracion-010.md). El launcher herramientas/iniciar_robot.py conecta visión/gateway, supervisor operativo y puente L2. Arranque por defecto simulado; firmware Arduino seco y potencia separados. APK0.10 incluye mando, calibración y seguimiento; validar en NUC/teléfono/robot. No remapear temas de simulación ni usar L1 para órdenes de600milésimas.

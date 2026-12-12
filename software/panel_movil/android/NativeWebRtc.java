@@ -58,6 +58,7 @@ final class NativeWebRtc {
         if(lastFrame>0 && SystemClock.elapsedRealtime()-lastFrame>1800)return "Sin video reciente";
         return state;
     }
+    boolean fresh(){return lastFrame>0&&SystemClock.elapsedRealtime()-lastFrame<500;}
     double fps(){synchronized(frames){return frames.fps(SystemClock.elapsedRealtime());}}
     boolean needsRestart(){
         long now=SystemClock.elapsedRealtime();

@@ -57,3 +57,8 @@ La decisión de autorizar seguimiento pertenece al futuro nodo de control: debe 
 ## Adaptador de visión en simulación
 
 Existe un [adaptador optativo y supervisor](../../docs/trabajo/vision-ros-simulacion.md) para el servidor móvil: observaciones ROS y decisiones en /simulacion/*, sin conexión a este puente USB ni cambios de firmware. Sigue pendiente integrar actuación física.
+
+
+## Integración operativa L2
+
+El [nuevo flujo](../../docs/trabajo/integracion-010.md) usa software.comunicacion.puente_operativo, gateway ROS y firmware Arduino integrado_l2. La ruta L1/ESP-IDF anterior sigue como banco histórico. L2 admite hasta600milésimas de duty, con rearme y perfiles explícitos; no conectar el puente antiguo a este firmware.

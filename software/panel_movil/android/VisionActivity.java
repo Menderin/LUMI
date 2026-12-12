@@ -31,6 +31,9 @@ public class VisionActivity extends Activity {
     private LinearLayout enrollment;
     private SnapshotView video;
     private NativeWebRtc rtc;
+    private RobotControls robotControls;
+    private boolean robotOperational=false;
+    private volatile long lastJpegFrame;
     private volatile boolean rtcMode=true, selecting;
     private Button videoMode;
     private String phase="desconectado";
@@ -78,14 +81,16 @@ public class VisionActivity extends Activity {
         camera.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
         videoVisibility();
         status=label(camera,"Conecta el móvil al Wi-Fi del NUC",16,0xfff0faf6);
-        detail=label(camera,"Movimiento restringido · solo visión",13,0xffb7ead5);
+        detail=label(camera,"Control deshabilitado hasta conectar",13,0xffb7ead5);
         notice=label(camera,"",14,0xfff4ce8c);
+        Button globalStop=button(camera,"DETENER ROBOT");globalStop.setTextColor(0xffa51c30);
+        globalStop.setOnClickListener(v->{if(robotControls!=null)robotControls.stop();});
         ScrollView scroll=new ScrollView(this);
         root.addView(scroll,new LinearLayout.LayoutParams(dp(248),-1));
         LinearLayout menu=new LinearLayout(this);
         menu.setOrientation(1); menu.setPadding(dp(12),dp(8),dp(12),dp(8));
         menu.setBackgroundColor(0xffeef6f2); scroll.addView(menu);
-        label(menu,"Laboratorio · v0.9.0",17,0xff112220);
+        label(menu,"Laboratorio · v0.10.0",17,0xff112220);
         button(menu,"Elegir Wi-Fi del NUC").setOnClickListener(v->{
             disconnect(); startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
         });
@@ -115,9 +120,15 @@ public class VisionActivity extends Activity {
         repeat=button(enrollment,"Nuevo enrolamiento"); repeat.setOnClickListener(v->action("repetir"));
         cancel=button(enrollment,"Cancelar"); cancel.setOnClickListener(v->action("cancelar"));
         follow=button(menu,"Iniciar seguimiento visual");
-        follow.setOnClickListener(v->action(phase.equals("perdido")?"reanudar":"iniciar_seguimiento"));
-        Button movement=button(menu,"Movimiento no disponible"); movement.setEnabled(false);
-        label(menu,"La ESP y los motores no se controlan desde esta versión.",13,0xff37564c);
+        follow.setOnClickListener(v->{String accion=phase.equals("perdido")?"reanudar":"iniciar_seguimiento";
+            if(robotControls!=null&&robotControls.operativo())robotControls.follow(accion);else action(accion);});
+        robotControls=new RobotControls(this,menu,new RobotControls.Transport(){
+            public JSONObject request(String path,JSONObject body)throws Exception{
+                return VisionActivity.this.request(path,body,wifi,base);
+            }
+            public boolean ready(){return connected&&foreground&&!phase.equals("reconectando")&&!phase.equals("conectando");}
+            public boolean videoFresh(){return rtcMode?rtc.fresh():SystemClock.elapsedRealtime()-lastJpegFrame<500;}
+        });
         buttons();
     }
 
@@ -163,6 +174,8 @@ public class VisionActivity extends Activity {
         frames.execute(()->poll(generation));
     }
     private void disconnect(){
+        robotOperational=false;
+        if(robotControls!=null)robotControls.stop();
         wifiPower.release();
         if(rtc!=null)rtc.stop();
         connected=false;epoch++;busy=false;reviewMode=false;reviewSeen=false;phase="desconectado";
@@ -173,8 +186,8 @@ public class VisionActivity extends Activity {
         long requestStart=SystemClock.elapsedRealtime();
         if(network==null)throw new IOException("No hay red Wi-Fi seleccionada");
         HttpURLConnection c=(HttpURLConnection)network.openConnection(new URL(address+path));
-        c.setConnectTimeout(2000);
-        c.setReadTimeout(path.equals("/api/webrtc/offer")?15000:path.startsWith("/api/vision/frame")?1200:5000);
+        c.setConnectTimeout(path.startsWith("/api/control/")?700:2000);
+        c.setReadTimeout(path.startsWith("/api/control/")?900:path.equals("/api/webrtc/offer")?15000:path.startsWith("/api/vision/frame")?1200:5000);
         c.setUseCaches(false);
         boolean responseRead=false;
         try{
@@ -222,13 +235,14 @@ public class VisionActivity extends Activity {
             VideoUpdate current=pendingVideo.take();
             if(current==null||current.generation!=epoch||!connected)return;
             if(current.error!=null){
+                if(robotControls!=null)robotControls.stop();
                 phase="reconectando";status.setText("Reconectando al NUC…");
                 notice.setText(current.error+" · Reintentando por Wi-Fi");video.clear();buttons();return;
             }
             frameLoadMs=current.loadMs;
             videoFormat=current.snapshot.optString("_formato_video","JPEG/JSON");
             update(current.snapshot.optJSONObject("estado"));
-            if(!reviewMode && current.bitmap!=null)video.show(current.bitmap,current.snapshot);
+            if(!reviewMode && current.bitmap!=null){lastJpegFrame=SystemClock.elapsedRealtime();video.show(current.bitmap,current.snapshot);}
             videoVisibility();
         });
     }
@@ -284,6 +298,7 @@ public class VisionActivity extends Activity {
     private void update(JSONObject state){
         if(state==null)return;
         phase=state.optString("estado");
+        robotOperational=state.optBoolean("ros_operativo");
         selecting=phase.equals("seleccionando")||phase.equals("seleccionado");
         if(rtcMode && connected && state.optBoolean("webrtc") && rtc.needsRestart())startRtc();
         status.setText(phase+" · "+state.optString("mensaje"));
@@ -301,6 +316,10 @@ public class VisionActivity extends Activity {
             phase.equals("revision")?"Revisa identidad y vistas en TODOS los recortes antes de confirmar.":
             phase.equals("seleccionando")?"Toca el recuadro de la persona que quieres enrolar.":"");
         if(!phase.equals("revision")){reviewSeen=false;if(reviewMode){reviewMode=false;review.setText("Ver recortes");}}
+        if(robotControls!=null){robotControls.update(state);
+            if(robotOperational){detail.setText(detail.getText().toString().replace("Movimiento restringido","Control ROS"));
+                JSONObject ctrl=state.optJSONObject("control");
+                detail.append("\n"+(ctrl==null?"Sin supervisor":ctrl.optString("modo","detenido")));}}
         videoVisibility();buttons();
     }
     private void videoVisibility(){
@@ -324,7 +343,8 @@ public class VisionActivity extends Activity {
         review.setEnabled(ready&&phase.equals("revision"));
         repeat.setEnabled(ready);cancel.setEnabled(ready);
         follow.setEnabled(ready&&(phase.equals("listo")||phase.equals("perdido")));
-        follow.setText(phase.equals("perdido")?"Reanudar seguimiento visual":"Iniciar seguimiento visual");
+        follow.setText(robotOperational?(phase.equals("perdido")?"Reanudar seguimiento del robot":"Iniciar seguimiento del robot"):
+            (phase.equals("perdido")?"Reanudar seguimiento visual":"Iniciar seguimiento visual"));
     }
     private void choosePerson(){
         if(!connected||busy||video.snapshot==null||reviewMode||
@@ -370,9 +390,9 @@ public class VisionActivity extends Activity {
             }catch(Exception error){ui.post(()->{if(generation!=epoch)return;busy=false;buttons();notice.setText(error.getMessage());});}
         });
     }
-    @Override protected void onResume(){super.onResume();foreground=true;}
-    @Override protected void onPause(){foreground=false;disconnect();super.onPause();}
-    @Override protected void onDestroy(){disconnect();frames.shutdownNow();commands.shutdownNow();rtc.release();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();foreground=true;if(robotControls!=null)robotControls.resume();}
+    @Override protected void onPause(){if(robotControls!=null)robotControls.pause();foreground=false;disconnect();super.onPause();}
+    @Override protected void onDestroy(){disconnect();if(robotControls!=null)robotControls.close();frames.shutdownNow();commands.shutdownNow();rtc.release();super.onDestroy();}
 
     private class SnapshotView extends View {
         private Bitmap bitmap;
