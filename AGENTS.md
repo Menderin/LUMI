@@ -97,3 +97,8 @@ Leer [arranque, perfiles y evidencia](docs/trabajo/integracion-010.md). El launc
 ## Acceso al hotspot en cada arranque
 
 [Instalación única y reparación automática](docs/trabajo/firewall-arranque.md). Launcher y servidor de visión preparan red por defecto en Linux. Reparador root-owned fijo, solo TCP8080/UDP50000–50009 desde hotspot. No desactivar firewall ni ampliar sudo a Python/iptables arbitrarios. --sin-preparar-red solo para diagnóstico explícito.
+
+
+## Carga por script y arranque de laboratorio
+
+Leer [carga y arranque](docs/trabajo/carga-y-arranque.md). `bash herramientas/lumi.sh` centraliza preparar, puertos, flashear, probar e iniciar. La carga es explicita y separada del arranque; firmware seco por defecto, imagen combinada0x0 verificada y flash minima16MB. Artefactos binarios se distribuyen fuera de Git. No afirmar carga fisica ni validacion del robot por compilar los scripts.

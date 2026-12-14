@@ -1,0 +1,3 @@
+# Herramienta separada de las dependencias de vision. CLI v4 fijada.
+esptool==4.8.1
+pyserial==3.5
