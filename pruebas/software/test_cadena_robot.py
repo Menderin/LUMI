@@ -46,7 +46,8 @@ class CadenaTests(unittest.TestCase):
                     if frames.is_set():
                         with banco.lock:banco.procesar(imagen,[(200,50,400,400)],time.monotonic(),captura_ns=time.time_ns())
                     with guard:
-                        state=link.poll();control.feedback(state,time.monotonic())
+                        state=bridge.tick(time.time_ns(),time.monotonic())
+                        if state:control.feedback(state,time.monotonic())
                         cmd=control.evaluar(time.time_ns(),time.monotonic())
                         bridge.recibir(cmd,time.time_ns(),time.monotonic())
                         bridge.tick(time.time_ns(),time.monotonic())

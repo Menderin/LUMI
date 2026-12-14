@@ -25,6 +25,7 @@ final class RobotControls {
     private volatile JSONObject state=new JSONObject();
     private volatile boolean inFlight=false, closed=false;
     private boolean foreground=true, touching=false;
+    private volatile boolean manualOpen=false;
     private String gesture,token,session;
     private int left=0,right=0,sequence=0;
     private final LinearLayout panel;
@@ -38,9 +39,9 @@ final class RobotControls {
         panel=new LinearLayout(a);panel.setOrientation(1);panel.setVisibility(View.GONE);parent.addView(panel);
         open.setOnClickListener(v->{
             boolean show=panel.getVisibility()!=View.VISIBLE;
-            panel.setVisibility(show?View.VISIBLE:View.GONE);
-            if(!show){stop();return;}
-            if(transport.ready()) action("/api/control/modo",body("modo","manual"));
+            panel.setVisibility(show?View.VISIBLE:View.GONE);manualOpen=show;
+            if(!show){release();return;}
+            if(transport.ready()&&!state.optString("modo").equals("manual")) action("/api/control/modo",body("modo","manual"));
         });
         status=new TextView(a);status.setTextColor(0xff183f35);status.setText("Control detenido");
         status.setPadding(4,8,4,8);panel.addView(status);
@@ -53,7 +54,7 @@ final class RobotControls {
         Button stop=button(parent,"DETENER ROBOT");stop.setTextColor(0xffa51c30);
         stop.setOnClickListener(v->stop());
         calibrate=button(parent,"Calibrar distancia · 1,5 m");
-        calibrate.setOnClickListener(v->{stop();action("/api/calibracion-distancia",body("accion","iniciar"));});
+        calibrate.setOnClickListener(v->{stop("calibracion");action("/api/calibracion-distancia",body("accion","iniciar"));});
         ui.post(tick);
     }
     private int dp(int x){return Math.round(x*activity.getResources().getDisplayMetrics().density);}
@@ -76,20 +77,27 @@ final class RobotControls {
         enable.setEnabled(ready&&state.optString("modo").equals("manual")&&!state.optBoolean("habilitado"));
         calibrate.setEnabled(transport.ready()&&(root.optString("estado").equals("listo")||root.optString("estado").equals("perdido")));
         JSONObject b=state.optJSONObject("base");
-        String applied=b==null?"Sin feedback USB":("Aplicado I="+b.optInt("applied_left")+" D="+b.optInt("applied_right")+(b.optBoolean("dry_run")?" · sin potencia":""));
+        String applied=b==null?"Sin feedback USB":("Pedido I="+b.optInt("left")+" D="+b.optInt("right")+
+            " · aplicado I="+b.optInt("applied_left")+" D="+b.optInt("applied_right")+
+            " · seq="+b.optLong("seq")+(b.optBoolean("dry_run")?" · sin potencia":""));
+        String armado=state.optBoolean("habilitado")?(state.optBoolean("rearme_confirmado")?
+            "Habilitado · rearme confirmado":"Habilitando · esperando ESP"):"Deshabilitado";
+        String causa=state.isNull("motivo_desarme")?"":("\nÚltimo desarme: "+state.optString("motivo_desarme"));
         JSONObject d=root.optJSONObject("distancia");
         String distance=d==null?"":("\nDistancia: "+(d.optBoolean("distancia_m_valida")?String.format(java.util.Locale.US,"%.2f m",d.optDouble("distancia_m")):d.optString("motivo_distancia"))+
             (d.optBoolean("distancia_validada")?" · validada":" · sin validación física"));
-        status.setText(state.optString("modo","detenido")+" · "+state.optString("motivo","Sin supervisor")+"\n"+applied+distance+
+        status.setText(state.optString("modo","detenido")+" · "+armado+" · "+state.optString("motivo","Sin supervisor")+"\n"+applied+causa+distance+
             (d!=null&&d.optBoolean("calibrando")?"\nCalibrando: permanece quieto a 1,5 m":""));
         if(touching&&(!ready||!state.optBoolean("habilitado")||!state.optString("rearme_id").equals(token))) release();
     }
     boolean operativo(){return state.optBoolean("disponible");}
+    boolean controlVisible(){return manualOpen;}
+    boolean puedeRearmarSeguimiento(){return state.optBoolean("disponible")&&!state.optBoolean("habilitado");}
     void follow(String accion){
         release();
         actions.execute(()->{
             try{
-                transport.request("/api/enrolamiento",body("accion",accion));
+                if(!accion.equals("rearmar"))transport.request("/api/enrolamiento",body("accion",accion));
                 JSONObject c=null;
                 long fin=SystemClock.elapsedRealtime()+2500;
                 while(SystemClock.elapsedRealtime()<fin){
@@ -103,7 +111,7 @@ final class RobotControls {
                 transport.request("/api/control/modo",modo);
                 JSONObject h=body("id",UUID.randomUUID().toString());h.put("sesion_control",c.getString("sesion_control"));
                 transport.request("/api/control/habilitar",h);
-            }catch(Exception e){ui.post(()->{stop();Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show();});}
+            }catch(Exception e){ui.post(()->{stop("error_seguimiento");Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show();});}
         });
     }
     private void action(String path,JSONObject body){
@@ -112,7 +120,7 @@ final class RobotControls {
         actions.execute(()->{try{transport.request(path,body);}catch(Exception e){ui.post(()->Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show());}});
     }
     private void begin(int i,int d){
-        if(!transport.ready()||!transport.videoFresh()||!state.optBoolean("habilitado")||!state.optString("modo").equals("manual"))return;
+        if(!transport.ready()||!transport.videoFresh()||!state.optBoolean("habilitado")||!state.optBoolean("rearme_confirmado")||!state.optString("modo").equals("manual"))return;
         if(!touching){gesture=UUID.randomUUID().toString();sequence=0;token=state.optString("rearme_id");session=state.optString("sesion_control");touching=true;}
         int limit=state.optInt("limite_pwm",600);left=i*limit;right=d*limit;
     }
@@ -126,22 +134,24 @@ final class RobotControls {
         touching=false;left=right=0;
         try{JSONObject o=manualBody(0,0);stops.execute(()->{try{transport.request("/api/control/manual",o);}catch(Exception ignored){}});}catch(JSONException ignored){}
     }
-    void stop(){
+    void stop(){stop("boton_detener");}
+    void stop(String origen){
         if(closed)return;
         release();
         if(!transport.ready())return;
-        JSONObject o=new JSONObject();try{envelope(o);}catch(JSONException ignored){}
+        JSONObject o=new JSONObject();try{envelope(o);o.put("origen",origen);}catch(JSONException ignored){}
         stops.execute(()->{try{transport.request("/api/control/parar",o);}catch(Exception ignored){}});
     }
     private final Runnable tick=new Runnable(){public void run(){
         if(foreground&&touching){
-            if(!transport.ready()||!transport.videoFresh()){stop();}
+            if(!transport.ready()){stop("conexion_no_disponible");}
+            else if(!transport.videoFresh()){stop("video_no_reciente");}
             else if(!inFlight){
                 try{
                     final JSONObject o=manualBody(left,right);final String g=gesture;inFlight=true;
-                    manual.execute(()->{try{transport.request("/api/control/manual",o);}catch(Exception e){ui.post(()->{if(touching&&g.equals(gesture)){stop();Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show();}});}
+                    manual.execute(()->{try{transport.request("/api/control/manual",o);}catch(Exception e){ui.post(()->{if(touching&&g.equals(gesture)){stop("error_mando");Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show();}});}
                         finally{inFlight=false;}});
-                }catch(JSONException ignored){stop();}
+                }catch(JSONException ignored){stop("error_mando");}
             }
         }
         if(foreground)ui.postDelayed(this,100);
@@ -151,7 +161,7 @@ final class RobotControls {
         if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){release();v.performClick();return true;}
         return true;
     });}
-    void pause(){stop();foreground=false;ui.removeCallbacks(tick);}
+    void pause(){stop("app_segundo_plano");foreground=false;ui.removeCallbacks(tick);}
     void resume(){foreground=true;ui.removeCallbacks(tick);ui.post(tick);}
     void close(){if(closed)return;pause();closed=true;actions.shutdownNow();manual.shutdownNow();stops.shutdown();}
     private final class Stick extends View {

@@ -82,9 +82,12 @@ class ControlTests(unittest.TestCase):
         c.feedback(d,0)
         return c
 
-    def request(self,c,accion,now=0,**data):
+    def request(self,c,accion,now=0,confirmar=True,**data):
         d=dict(id=uuid.uuid4().hex,sesion_control=c.sesion,emitido_unix_ns=NS,accion=accion,**data)
-        return c.solicitar(d,NS,now)
+        r=c.solicitar(d,NS,now)
+        if accion=='habilitar' and r['ok'] and confirmar:
+            c.feedback({**c.base,'armed':True,'rearme_id':c.rearme_id,'rearme_confirmado':True},now)
+        return r
 
     def test_arranque_detenido_y_manual_completo(self):
         c=self.setup_control();self.assertFalse(c.evaluar(NS,0)['habilitar'])
@@ -138,7 +141,7 @@ class ControlTests(unittest.TestCase):
             d=c.evaluar(NS,0);self.assertEqual((d['izquierda'],d['derecha']),(0,0))
 
     def test_rearme_sin_confirmacion_no_queda_habilitado(self):
-        c=self.setup_control();self.request(c,'modo',modo='manual');self.request(c,'habilitar')
+        c=self.setup_control();self.request(c,'modo',modo='manual');self.request(c,'habilitar',confirmar=False)
         c.feedback(BaseSimulada().poll(),.6)
         c.observar({**observation(),'secuencia':2,'captura_unix_ns':NS+600_000_000},NS+600_000_000,.6)
         self.assertFalse(c.evaluar(NS+600_000_000,.6)['habilitar'])

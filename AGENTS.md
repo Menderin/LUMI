@@ -107,3 +107,8 @@ Leer [carga y arranque](docs/trabajo/carga-y-arranque.md). `bash herramientas/lu
 ## Cierre del launcher y fallo de camara
 
 Leer [cierre y camara](docs/trabajo/cierre-y-camara.md). El fallo de vision debe cerrar HTTP y toda la cadena. `bash herramientas/lumi.sh detener` cierra solo procesos de este usuario y clon; no matar por puerto ni detener servicios ajenos. No se incorpora reconexion en caliente de camara ni rearme automatico.
+
+
+## Rearme y mando 0.10.1
+
+Leer [rearme persistente](docs/trabajo/rearme-persistente-0101.md). Habilitar es pulsacion unica; conservar cero al soltar y habilitacion normal. Confirmacion ROS requiere ID de rearme actual; no usar armed aislado como ACK. App0.10.1 muestra motivo_desarme original. Mantener watchdogs y STOP global en manual/IA. Firmware L2 no cambia; actualizar app y NUC conjuntamente.

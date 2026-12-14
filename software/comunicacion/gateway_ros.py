@@ -73,7 +73,7 @@ class GatewayOperativo(PublicadorVision):
                 self.pending.pop(id_,None)
 
     def detener_y_confirmar(self):
-        self.solicitar({'accion':'parar'})
+        self.solicitar({'accion':'parar','origen':'enrolamiento'})
         fin=time.monotonic()+.7
         with self.guard:
             while time.monotonic()<fin:

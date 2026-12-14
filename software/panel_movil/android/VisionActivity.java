@@ -90,7 +90,7 @@ public class VisionActivity extends Activity {
         LinearLayout menu=new LinearLayout(this);
         menu.setOrientation(1); menu.setPadding(dp(12),dp(8),dp(12),dp(8));
         menu.setBackgroundColor(0xffeef6f2); scroll.addView(menu);
-        label(menu,"Laboratorio · v0.10.0",17,0xff112220);
+        label(menu,"Laboratorio · v0.10.1",17,0xff112220);
         button(menu,"Elegir Wi-Fi del NUC").setOnClickListener(v->{
             disconnect(); startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
         });
@@ -120,7 +120,7 @@ public class VisionActivity extends Activity {
         repeat=button(enrollment,"Nuevo enrolamiento"); repeat.setOnClickListener(v->action("repetir"));
         cancel=button(enrollment,"Cancelar"); cancel.setOnClickListener(v->action("cancelar"));
         follow=button(menu,"Iniciar seguimiento visual");
-        follow.setOnClickListener(v->{String accion=phase.equals("perdido")?"reanudar":"iniciar_seguimiento";
+        follow.setOnClickListener(v->{String accion=robotOperational&&phase.equals("siguiendo")?"rearmar":phase.equals("perdido")?"reanudar":"iniciar_seguimiento";
             if(robotControls!=null&&robotControls.operativo())robotControls.follow(accion);else action(accion);});
         robotControls=new RobotControls(this,menu,new RobotControls.Transport(){
             public JSONObject request(String path,JSONObject body)throws Exception{
@@ -175,7 +175,7 @@ public class VisionActivity extends Activity {
     }
     private void disconnect(){
         robotOperational=false;
-        if(robotControls!=null)robotControls.stop();
+        if(robotControls!=null)robotControls.stop("desconexion_app");
         wifiPower.release();
         if(rtc!=null)rtc.stop();
         connected=false;epoch++;busy=false;reviewMode=false;reviewSeen=false;phase="desconectado";
@@ -235,7 +235,7 @@ public class VisionActivity extends Activity {
             VideoUpdate current=pendingVideo.take();
             if(current==null||current.generation!=epoch||!connected)return;
             if(current.error!=null){
-                if(robotControls!=null)robotControls.stop();
+                if(robotControls!=null)robotControls.stop("error_estado_app");
                 phase="reconectando";status.setText("Reconectando al NUC…");
                 notice.setText(current.error+" · Reintentando por Wi-Fi");video.clear();buttons();return;
             }
@@ -267,7 +267,7 @@ public class VisionActivity extends Activity {
                     JSONObject message=new JSONObject();message.put("estado",state);
                     message.put("_formato_video","WebRTC VP8");
                     deliver(new VideoUpdate(generation,SystemClock.elapsedRealtime()-start,message,null,null));
-                    Thread.sleep(500);continue;
+                    Thread.sleep(robotControls!=null&&robotControls.controlVisible()?100:500);continue;
                 }
                 // Imagen y recuadros del mismo instante para seleccionar sin desfase.
                 JSONObject frame;
@@ -342,8 +342,9 @@ public class VisionActivity extends Activity {
         confirm.setEnabled(ready&&phase.equals("revision")&&reviewSeen);
         review.setEnabled(ready&&phase.equals("revision"));
         repeat.setEnabled(ready);cancel.setEnabled(ready);
-        follow.setEnabled(ready&&(phase.equals("listo")||phase.equals("perdido")));
-        follow.setText(robotOperational?(phase.equals("perdido")?"Reanudar seguimiento del robot":"Iniciar seguimiento del robot"):
+        follow.setEnabled(ready&&(phase.equals("listo")||phase.equals("perdido")||
+            (phase.equals("siguiendo")&&robotOperational&&robotControls!=null&&robotControls.puedeRearmarSeguimiento())));
+        follow.setText(robotOperational?((phase.equals("perdido")||phase.equals("siguiendo"))?"Reanudar seguimiento del robot":"Iniciar seguimiento del robot"):
             (phase.equals("perdido")?"Reanudar seguimiento visual":"Iniciar seguimiento visual"));
     }
     private void choosePerson(){

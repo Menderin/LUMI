@@ -80,6 +80,9 @@ class PuenteL2:
             if state['seq'] >= self.arm_seq:
                 self.arm_seq=None
                 if not state['armed']: self.detener('rearme_rechazado')
+                else:
+                    # Renovar con cero al confirmar, sin dejar un ciclo vacio de vigencia.
+                    self.link.send(2,0,0); self.fault='none'
             elif ahora-self.arm_at>=.25:
                 self.detener('rearme_sin_ack')
         elif not state['armed']:
@@ -90,7 +93,9 @@ class PuenteL2:
                 self.detener('limite_firmware')
             else:
                 self.link.send(2,i,r); self.fault='none'
-        return {**state,'bridge_fault':self.fault}
+        return {**state,'bridge_fault':self.fault,'rearme_id':self.arm_id,
+                'rearme_confirmado':bool(self.arm_id and self.arm_seq is None and state['armed']
+                                          and self.fault == 'none')}
 
 
 def main():

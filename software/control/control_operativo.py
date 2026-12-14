@@ -29,12 +29,15 @@ class ControlOperativo:
         self.direccion = DireccionSimulada()
         self.secuencia = 0
         self.motivo = 'arranque'
+        self.motivo_desarme = None
         self.rearme_visto = False
         self.rearme_desde = -1e9
         self.resultados = {}
         self.percepcion_sesion = None
 
     def parar(self, motivo='parada'):
+        if self.habilitado:
+            self.motivo_desarme = motivo
         self.habilitado = False
         self.rearme_id = None
         self.rearme_visto = False
@@ -85,8 +88,11 @@ class ControlOperativo:
             self.parar('reinicio_esp')
         self.base_boot=d['boot']
         self.base, self.base_t = dict(d), ahora
-        if self.habilitado and d['armed']:
+        # armed por si solo puede pertenecer a un rearme anterior o a un ACK en transito.
+        if (self.habilitado and d['armed'] and d.get('rearme_confirmado') is True
+                and d.get('rearme_id') == self.rearme_id):
             self.rearme_visto=True
+            if self.modo == 'manual': self.motivo='manual_habilitado'
         if self.habilitado and self.rearme_visto and not d['armed']:
             self.parar('base_desarmada')
 
@@ -103,7 +109,12 @@ class ControlOperativo:
         try:
             accion=d.get('accion')
             if accion == 'parar':
-                self.parar('operador'); self.modo='detenido'
+                origen=d.get('origen','operador')
+                permitidos={'operador','boton_detener','desconexion_app','app_segundo_plano',
+                    'error_estado_app','video_no_reciente','conexion_no_disponible',
+                    'error_mando','error_seguimiento','calibracion','enrolamiento'}
+                if origen not in permitidos: raise ValueError('Origen de parada invalido')
+                self.parar(origen); self.modo='detenido'
             else:
                 if d.get('sesion_control') != self.sesion:
                     raise ValueError('Sesion de control antigua')
@@ -113,7 +124,8 @@ class ControlOperativo:
                     modo=d.get('modo')
                     if modo not in ('manual','seguimiento','detenido'):
                         raise ValueError('Modo invalido')
-                    self.parar('cambio_modo'); self.modo=modo
+                    if modo != self.modo:
+                        self.parar('cambio_modo'); self.modo=modo
                 elif accion == 'habilitar':
                     if self.habilitado: raise ValueError('Ya habilitado')
                     if self.modo not in ('manual','seguimiento') or not self.fresca(ahora_ns,ahora):
@@ -129,6 +141,7 @@ class ControlOperativo:
                     if self.modo=='seguimiento' and (not self.obs['identidad_valida'] or self.obs.get('estado')!='siguiendo'):
                         raise ValueError('Iniciar/reanudar primero la sesion visual')
                     self.habilitado=True; self.rearme_id=uuid.uuid4().hex; self.rearme_visto=False; self.rearme_desde=ahora
+                    self.motivo='confirmando_rearme'; self.motivo_desarme=None
                     self.manual=(0,0); self.gesto=None; self.manual_t=ahora
                 elif accion=='manual':
                     if not self.habilitado or self.modo!='manual' or d.get('rearme_id')!=self.rearme_id:
@@ -194,7 +207,8 @@ class ControlOperativo:
                             if d<=1.5: self.avanzando=False
                             if self.avanzando: i=r=self.limite
                         self.motivo='objetivo_valido'
-        if not self.habilitado: i=r=0
+        # Autorizar no implica confirmar recepcion: durante rearme mantener consigna cero.
+        if not self.habilitado or not self.rearme_visto: i=r=0
         self.secuencia+=1
         return dict(v=2,sesion=self.sesion,secuencia=self.secuencia,emitido_unix_ns=ahora_ns,
                     habilitar=self.habilitado,rearme_id=self.rearme_id,izquierda=i,derecha=r)
@@ -203,4 +217,5 @@ class ControlOperativo:
         base=self.base if self.base is not None and 0 <= ahora-self.base_t < .2 else None
         return dict(v=1,sesion_control=self.sesion,modo=self.modo,habilitado=self.habilitado,
                     rearme_id=self.rearme_id,perfil=self.perfil,motivo=self.motivo,base=base,
+                    rearme_confirmado=self.habilitado and self.rearme_visto,motivo_desarme=self.motivo_desarme,
                     limite_pwm=self.limite,vision_estado=self.obs.get("estado") if self.obs else None,movimiento_habilitado=bool(self.habilitado and base and base['armed'] and not base['dry_run']))
