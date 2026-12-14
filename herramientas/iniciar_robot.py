@@ -21,6 +21,57 @@ else:
     from red_robot import preparar_red
 
 
+
+def comprobar_puerto(puerto=8080):
+    # HTTPServer reutiliza direcciones; la comprobacion debe tolerar tambien TIME_WAIT.
+    with socket.socket() as s:
+        if os.name == 'nt':
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(('0.0.0.0', puerto))
+
+
+def cerrar_procesos(procesos):
+    def avisar(proceso, signo):
+        if proceso.poll() is not None:
+            return
+        try:
+            if os.name != 'nt' and os.getpgid(proceso.pid) == proceso.pid:
+                os.killpg(proceso.pid, signo)
+            else:
+                proceso.send_signal(signo)
+        except ProcessLookupError:
+            pass
+    def esperar(segundos):
+        fin = time.monotonic() + segundos
+        for proceso in procesos:
+            try:
+                proceso.wait(timeout=max(0, fin-time.monotonic()))
+            except subprocess.TimeoutExpired:
+                pass
+    for proceso in reversed(procesos):
+        if os.name == 'nt':
+            if proceso.poll() is None: proceso.terminate()
+        else:
+            avisar(proceso, signal.SIGINT)
+    esperar(3)
+    for proceso in procesos:
+        avisar(proceso, signal.SIGTERM)
+    esperar(2)
+    for proceso in procesos:
+        if proceso.poll() is None:
+            if os.name == 'nt': proceso.kill()
+            else: avisar(proceso, signal.SIGKILL)
+    esperar(2)
+    if any(p.poll() is None for p in procesos):
+        raise RuntimeError('Un proceso no termino; revisar PIDs registrados antes de reiniciar')
+
+
+def solicitar_cierre(signum, frame):
+    raise KeyboardInterrupt
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--perfil',choices=('simulacion','seco','potencia'),default='simulacion')
@@ -45,9 +96,8 @@ def main():
             args.puerto=str(puertos[0])
         if not Path(args.puerto).exists():p.error('No existe el puerto ESP')
         if importlib.util.find_spec('serial') is None:p.error('Falta pyserial')
-    with socket.socket() as s:
-        try:s.bind(('0.0.0.0',8080))
-        except OSError:p.error('8080 ocupado: cerrar servidor anterior antes de arrancar')
+    try: comprobar_puerto()
+    except OSError: p.error('8080 ocupado: ejecutar bash herramientas/lumi.sh detener; no se cerraran servidores ajenos')
     try:red_estado=preparar_red(args.preparar_red)
     except RuntimeError as error:p.error(str(error))
     ruta=ROOT/'datos/procesados'/datetime.now().strftime('robot-%Y%m%d-%H%M%S-%f')
@@ -64,29 +114,34 @@ def main():
     if not args.sin_webrtc:comandos[2].append('--webrtc')
     if args.parametros:comandos[2]+=['--parametros',args.parametros]
     procesos=[];logs=[]
+    anterior_term=signal.signal(signal.SIGTERM,solicitar_cierre)
     try:
         for cmd,nombre in zip(comandos,('supervisor','usb','vision')):
             log=(ruta/f'{nombre}.log').open('w',encoding='utf-8');logs.append(log)
-            procesos.append(subprocess.Popen([sys.executable,'-u','-m']+cmd,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT))
+            procesos.append(subprocess.Popen([sys.executable,'-u','-m']+cmd,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,start_new_session=(os.name!='nt')))
         print(f'Perfil {args.perfil}. Arranque detenido. Registros: {ruta}',flush=True)
         print('App: http://10.42.0.1:8080. Ctrl+C detiene toda la cadena.',flush=True)
         while True:
-            for proceso in procesos:
-                if proceso.poll() is not None:raise RuntimeError('Un proceso termino; revisar registros')
+            for proceso,nombre in zip(procesos,('supervisor','usb','vision')):
+                if proceso.poll() is not None:
+                    detalle=(ruta/f'{nombre}.log').read_text(encoding='utf-8',errors='replace')[-2500:]
+                    raise RuntimeError(f'{nombre} termino (codigo {proceso.returncode}). Registro: {ruta / (nombre + '.log')}\n{detalle}')
             time.sleep(.2)
     except KeyboardInterrupt:pass
     finally:
+        anterior_int=signal.signal(signal.SIGINT,signal.SIG_IGN)
+        signal.signal(signal.SIGTERM,signal.SIG_IGN)
         try:
-            req=Request('http://127.0.0.1:8080/api/control/parar',data=b'{}',headers={'Content-Type':'application/json'})
-            with urlopen(req,timeout=.7) as res:res.read()
-        except Exception:pass
-        for proceso in reversed(procesos):
-            if proceso.poll() is None:
-                proceso.send_signal(signal.SIGINT) if os.name!='nt' else proceso.terminate()
-        for proceso in procesos:
-            try:proceso.wait(timeout=3)
-            except subprocess.TimeoutExpired:proceso.kill();proceso.wait()
-        for log in logs:log.close()
+            if len(procesos)==3 and procesos[2].poll() is None:
+                try:
+                    req=Request('http://127.0.0.1:8080/api/control/parar',data=b'{}',headers={'Content-Type':'application/json'})
+                    with urlopen(req,timeout=.7) as res:res.read()
+                except Exception:pass
+            cerrar_procesos(procesos)
+        finally:
+            for log in logs:log.close()
+            signal.signal(signal.SIGINT,anterior_int)
+            signal.signal(signal.SIGTERM,anterior_term)
 
 
 if __name__=='__main__':main()

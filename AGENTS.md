@@ -102,3 +102,8 @@ Leer [arranque, perfiles y evidencia](docs/trabajo/integracion-010.md). El launc
 ## Carga por script y arranque de laboratorio
 
 Leer [carga y arranque](docs/trabajo/carga-y-arranque.md). `bash herramientas/lumi.sh` centraliza preparar, puertos, flashear, probar e iniciar. La carga es explicita y separada del arranque; firmware seco por defecto, imagen combinada0x0 verificada y flash minima16MB. Artefactos binarios se distribuyen fuera de Git. No afirmar carga fisica ni validacion del robot por compilar los scripts.
+
+
+## Cierre del launcher y fallo de camara
+
+Leer [cierre y camara](docs/trabajo/cierre-y-camara.md). El fallo de vision debe cerrar HTTP y toda la cadena. `bash herramientas/lumi.sh detener` cierra solo procesos de este usuario y clon; no matar por puerto ni detener servicios ajenos. No se incorpora reconexion en caliente de camara ni rearme automatico.

@@ -417,6 +417,16 @@ def manejador(banco):
     return Handler
 
 
+def atender_hasta_fin(server, banco, hilo):
+    """No conservar un servidor vacio cuando el hilo de camara falla o termina."""
+    server.timeout = .2
+    while hilo.is_alive() and not banco.stop.is_set() and banco.error is None:
+        server.handle_request()
+    if banco.error is not None:
+        raise RuntimeError('Vision detenida: ' + banco.error +
+                           '. Conectar/revisar camara y reiniciar LUMI.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host",default="0.0.0.0")
@@ -490,7 +500,7 @@ def main():
         hilo.start()
         print(f"NUC vision {args.host}:{args.puerto}. ROS operativo={args.ros_operativo}. Datos: {carpeta}",flush=True)
         try:
-            server.serve_forever(poll_interval=.2)
+            atender_hasta_fin(server,banco,hilo)
         except KeyboardInterrupt:
             pass
         finally:
