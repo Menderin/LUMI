@@ -81,10 +81,10 @@ class BancoVision:
             fase = "seleccionado" if self.seleccion.caja is not None else "seleccionando"
         control = self.publicador_ros.estado_control() if self.operativo and self.publicador_ros else None
         return {**e, "estado":fase,"servidor":CONTRATO,"movimiento_habilitado":bool(control and control.get("movimiento_habilitado")),
-                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.3","frame_id":f"{self.prefijo}:{self.secuencia}",
+                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.4","frame_id":f"{self.prefijo}:{self.secuencia}",
                 "metodo":self.args.metodo,"umbral":self.args.umbral,"margen":self.args.margen,
                 "fps":round(self.fps,1),"procesamiento_ms":round(self.latencia_ms,1),
-                "error":self.error,"mensaje":self.error or e["mensaje"],
+                "error":self.error,"mensaje":self.error or (self.distancia.mensaje if self.distancia.fin is not None else e["mensaje"]),
                 "revision_disponible":self.revision is not None,
                 "camara_activa":self.ultimo is not None and ahora-self.ultimo_frame_t < 2,
                 "webrtc":self.webrtc is not None,"ros_simulacion":self.ros_simulacion,"ros_operativo":self.operativo}
@@ -107,10 +107,12 @@ class BancoVision:
         accion = datos.get("accion")
         r = self.sesion.registro
         if accion == "calibrar_distancia":
-            if r.estado not in ("listo","perdido") or not self.objetivo_valido or self.ultimo is None:
+            if r.estado not in ("listo","perdido","siguiendo") or not self.objetivo_valido or self.ultimo is None:
                 raise ValueError("Aprobar galeria y mantener objetivo visible; seguimiento detenido")
             frame = self.ultimo[0]
             self.distancia.iniciar(ahora,f"{self.prefijo}:galeria-{r.intentos}",(frame.shape[1],frame.shape[0]))
+            r.estado = "listo"
+            self.sesion.coincidencias_reencuentro = 0
         elif accion == "validar_distancia":
             self.distancia.aceptar_validacion(datos.get("informe",{}))
             guardar_json(self.carpeta/"validacion-distancia.json",datos["informe"])
@@ -188,6 +190,8 @@ class BancoVision:
             self.indice = None
             self.objetivo_valido = False
         elif accion in ("iniciar_seguimiento","reanudar"):
+            if self.operativo and (self.distancia.fin is not None or self.distancia.referencia is None):
+                raise ValueError("Completa la calibracion a 1,5 m antes de iniciar seguimiento")
             if self.reanudacion_manual and accion == "reanudar" and self.sesion.coincidencias_reencuentro < 3:
                 raise ValueError("Espera tres coincidencias consecutivas antes de reanudar")
             if not self.sesion.accion(accion,ahora,objetivo=self.objetivo_valido):
@@ -289,6 +293,8 @@ class BancoVision:
         self.distancia.actualizar(cajas[candidato] if candidato is not None else None,
                                  frame.shape[1],frame.shape[0],ahora,galeria)
         if fin_calibracion is not None and self.distancia.fin is None:
+            self.sesion.mensaje = ("Referencia guardada. Pulsa Iniciar seguimiento" if self.distancia.referencia
+                                   else self.distancia.mensaje)
             guardar_json(self.carpeta/"calibracion-distancia.json",self.distancia.estado())
         self.secuencia += 1
         frame_id = f"{self.prefijo}:{self.secuencia}"

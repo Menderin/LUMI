@@ -60,6 +60,31 @@ class CalibracionEnrolamientoTests(unittest.TestCase):
             self.assertIsNone(b.distancia.referencia)
             self.assertEqual(b.alturas_preparacion,[])
 
+    def test_calibrar_retorna_a_listo_y_conserva_galeria(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            args = argumentos()
+            args.ros_operativo = True
+            banco = BancoVision(args, Path(carpeta))
+            registro = banco.sesion.registro
+            registro.estado = "siguiendo"
+            registro.intentos = 1
+            registro.galeria = (imagen(),)
+            galeria = registro.galeria
+            banco.identificador = Mock()
+            banco.identificador.distancia.return_value = .1
+            banco.procesar(imagen(), CAJAS[:1], 1)
+            banco.accion({"accion": "calibrar_distancia"}, 1.1)
+            self.assertEqual(registro.estado, "listo")
+            self.assertIs(registro.galeria, galeria)
+            with self.assertRaisesRegex(ValueError, "calibracion"):
+                banco.accion({"accion": "iniciar_seguimiento"}, 1.2)
+            for i in range(35):
+                banco.procesar(imagen(), CAJAS[:1], 1.2 + i*.1)
+            self.assertEqual(banco.distancia.referencia, 360)
+            self.assertEqual(registro.estado, "listo")
+            banco.accion({"accion": "iniciar_seguimiento"}, 4.8)
+            self.assertEqual(registro.estado, "siguiendo")
+
     def test_insuficientes_y_truncados_no_calibran(self):
         d=DistanciaVisual()
         self.assertIsNone(d.altura_usable((0,10,100,470),640,480))

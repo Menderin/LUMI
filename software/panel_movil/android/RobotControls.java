@@ -75,7 +75,10 @@ final class RobotControls {
         state=next!=null?next:new JSONObject();
         boolean ready=transport.ready()&&state.optBoolean("disponible");
         enable.setEnabled(ready&&state.optString("modo").equals("manual")&&!state.optBoolean("habilitado"));
-        calibrate.setEnabled(transport.ready()&&(root.optString("estado").equals("listo")||root.optString("estado").equals("perdido")));
+        JSONObject d=root.optJSONObject("distancia");
+        String fase=root.optString("estado");
+        calibrate.setEnabled(ready && d!=null && !d.optBoolean("calibrando") &&
+            (fase.equals("listo") || fase.equals("perdido") || fase.equals("siguiendo")));
         JSONObject b=state.optJSONObject("base");
         String applied=b==null?"Sin feedback USB":("Pedido I="+b.optInt("left")+" D="+b.optInt("right")+
             " · aplicado I="+b.optInt("applied_left")+" D="+b.optInt("applied_right")+
@@ -83,8 +86,7 @@ final class RobotControls {
         String armado=state.optBoolean("habilitado")?(state.optBoolean("rearme_confirmado")?
             "Habilitado · rearme confirmado":"Habilitando · esperando ESP"):"Deshabilitado";
         String causa=state.isNull("motivo_desarme")?"":("\nÚltimo desarme: "+state.optString("motivo_desarme"));
-        JSONObject d=root.optJSONObject("distancia");
-        String distance=d==null?"":("\nDistancia: "+(d.optBoolean("distancia_m_valida")?String.format(java.util.Locale.US,"%.2f m",d.optDouble("distancia_m")):d.optString("motivo_distancia"))+
+        String distance=d==null?"":("\nDistancia: "+(d.optBoolean("distancia_m_valida")?String.format(java.util.Locale.US,"%.2f m",d.optDouble("distancia_m")):(d.isNull("altura_referencia_px")?d.optString("mensaje"):d.optString("motivo_distancia")))+
             (d.optBoolean("distancia_validada")?" · validada":" · sin validación física"));
         status.setText(state.optString("modo","detenido")+" · "+armado+" · "+state.optString("intencion",state.optString("motivo","Control ROS no disponible"))+"\n"+applied+causa+distance+
             (state.optBoolean("ensayo_elevado")?"\nENSAYO: ruedas elevadas":"")+

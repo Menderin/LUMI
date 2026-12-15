@@ -312,8 +312,9 @@ public class VisionActivity extends Activity {
             "%s · NUC: %.1f FPS / %.0f ms · App: %.1f FPS · Carga: %d ms\nMovimiento restringido · JPEG",
             state.optString("metodo"),state.optDouble("fps"),state.optDouble("procesamiento_ms"),
             displayStats.fps(SystemClock.elapsedRealtime()),frameLoadMs));
-        notice.setText((phase.equals("preparando")||phase.equals("enrolando"))?
-            "Gira despacio · "+(int)Math.ceil(state.optDouble("segundos_restantes"))+" s restantes":
+        int segundos=(int)Math.ceil(state.optDouble("segundos_restantes"));
+        notice.setText(phase.equals("preparando")?"Quieto a 1,5 m, con cabeza y pies visibles · "+segundos+" s":
+            phase.equals("enrolando")?"Gira despacio · "+segundos+" s restantes":
             phase.equals("revision")?"Revisa identidad y vistas en TODOS los recortes antes de confirmar.":
             phase.equals("seleccionando")?"Toca el recuadro de la persona que quieres enrolar.":"");
         if(!phase.equals("revision")){reviewSeen=false;if(reviewMode){reviewMode=false;review.setText("Ver recortes");}}
