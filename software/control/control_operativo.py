@@ -199,13 +199,21 @@ class ControlOperativo:
                     self.parar('objetivo_perdido'); self.modo='perdido'
                 else:
                     d=o.get('distancia_m'); raw=o.get('distancia_instantanea_m')
-                    valido=(o.get('distancia_m_valida') is True and type(d) in (int,float) and
-                            math.isfinite(d) and 1.2 <= d <= 2.2 and type(raw) in (int,float) and
-                            math.isfinite(raw) and 1.2 < raw <= 2.2)
-                    if not valido:
-                        self.avanzando=False; self.motivo='distancia_invalida_o_cercana'
-                        self.intencion='Detener: distancia no valida o fuera de rango'
-                        self.direccion.actualizar(None,1)
+                    bloqueo = None
+                    medida_valida = o.get('distancia_m_valida') is True and all(
+                        type(valor) in (int, float) and math.isfinite(valor) for valor in (d, raw))
+                    if not medida_valida:
+                        motivo_distancia = o.get('motivo_distancia')
+                        bloqueo = motivo_distancia if isinstance(motivo_distancia, str) and motivo_distancia else 'distancia_invalida'
+                    elif raw <= 1.2 or d < 1.2:
+                        bloqueo = 'objetivo_demasiado_cerca'
+                    elif max(d, raw) > 2.2:
+                        bloqueo = 'objetivo_fuera_de_rango'
+                    if bloqueo:
+                        self.avanzando = False
+                        self.motivo = bloqueo
+                        self.intencion = 'Detener: ' + bloqueo.replace('_', ' ')
+                        self.direccion.actualizar(None, 1)
                     elif self.perfil=='potencia' and o.get('distancia_validada') is not True and not self.ensayo_elevado:
                         self.avanzando=False; self.motivo='validacion_distancia_pendiente'
                         self.intencion='Detener: falta validacion de distancia'
@@ -215,8 +223,12 @@ class ControlOperativo:
                     else:
                         x=o['x_normalizada']
                         zona=self.direccion.actualizar((x,0,x,1),1)['zona']
-                        if zona=='izquierda': i,r=-self.limite,self.limite; self.avanzando=False
-                        elif zona=='derecha': i,r=self.limite,-self.limite; self.avanzando=False
+                        if zona == 'izquierda':
+                            r = self.limite
+                            self.avanzando = False
+                        elif zona == 'derecha':
+                            i = self.limite
+                            self.avanzando = False
                         else:
                             if d>1.8: self.avanzando=True
                             if d<=1.5: self.avanzando=False
@@ -238,7 +250,7 @@ class ControlOperativo:
         vision = None
         if self.obs is not None:
             vision = {campo: self.obs.get(campo) for campo in (
-                'frame_id', 'identidad_valida', 'x_normalizada', 'motivo', 'motivo_distancia',
+                'frame_id', 'identidad_valida', 'caja', 'x_normalizada', 'motivo', 'motivo_distancia',
                 'distancia_m', 'distancia_instantanea_m', 'distancia_m_valida', 'distancia_validada')}
             vision['edad_recepcion_ms'] = round((ahora-self.obs_t)*1000)
         return dict(v=1,sesion_control=self.sesion,modo=self.modo,habilitado=self.habilitado,

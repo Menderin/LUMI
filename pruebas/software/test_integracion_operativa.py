@@ -127,7 +127,7 @@ class ControlTests(unittest.TestCase):
         c.observar({**observation(),'secuencia':3,'distancia_m':1.5},NS,0)
         self.assertEqual(c.evaluar(NS,0)['izquierda'],0)
         c.observar({**observation(),'secuencia':4,'x_normalizada':.2},NS,0)
-        self.assertEqual((c.evaluar(NS,0)['izquierda'],c.evaluar(NS,0)['derecha']),(-600,600))
+        self.assertEqual((c.evaluar(NS,0)['izquierda'],c.evaluar(NS,0)['derecha']),(0,600))
         c.observar({**observation(),'secuencia':5,'identidad_valida':False},NS,0)
         self.assertFalse(c.habilitado);self.assertEqual(c.modo,'perdido')
         c.observar({**observation(),'secuencia':6},NS,0)

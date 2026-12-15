@@ -55,7 +55,7 @@ class CalibracionEnrolamientoTests(unittest.TestCase):
             control.feedback({**control.base,'armed':True,'rearme_id':control.rearme_id,
                               'rearme_confirmado':True},0)
             cmd=control.evaluar(ns,0)
-            self.assertEqual((cmd['izquierda'],cmd['derecha']),(-600,600))
+            self.assertEqual((cmd['izquierda'],cmd['derecha']),(0,600))
             b.accion({'accion':'cancelar'},17)
             self.assertIsNone(b.distancia.referencia)
             self.assertEqual(b.alturas_preparacion,[])

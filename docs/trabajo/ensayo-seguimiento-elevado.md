@@ -33,8 +33,8 @@ Sin esa bandera el bloqueo de validacion en suelo permanece activo. No se cambia
 | Ya avanzando, distancia entre1,5 y1,8m | Continuar hasta alcanzar1,5m; histeresis longitudinal |
 | Al llegar a1,5m | Detener avance |
 | A1,2m o menos | Detener ambos lados, sin retroceso automatico |
-| Objetivo visible a izquierda, distancia valida >1,2m y hasta2,2m | Izquierdo atras, derecho adelante, para recentrar |
-| Objetivo visible a derecha, distancia valida >1,2m y hasta2,2m | Izquierdo adelante, derecho atras, para recentrar |
+| Objetivo visible a izquierda, distancia valida >1,2m y hasta2,2m | Izquierdo en cero, derecho adelante, para recentrar |
+| Objetivo visible a derecha, distancia valida >1,2m y hasta2,2m | Izquierdo adelante, derecho en cero, para recentrar |
 | Alineado tras un giro | Finalizar giro y aplicar regla longitudinal |
 | Cuerpo truncado, estimacion invalida, distancia >2,2m | Cero; no interpretar automaticamente como persona lejos a la que acelerar |
 | Objetivo ausente, identidad rechazada o ambigua | Parada/desarme, camara sigue buscando desde posicion detenida |
@@ -78,7 +78,7 @@ La calibracion depende del usuario y del montaje. Cambiar de galeria, angulo, al
 - Centrado a1,5m: las ruedas permanecen detenidas.
 - Centrado a2,0m: las cuatro reciben avance.
 - Acercarse de nuevo a1,5m: se detienen.
-- A1,5–1,8m desplazarse a izquierda y derecha: debe ordenar giro sobre el eje, y detenerlo al volver al centro.
+- A1,5–1,8m desplazarse a izquierda y derecha: debe ordenar una curva con el lado interior en cero y volver a aplicar la regla de avance al centrarse.
 - Acercarse a1,2m o menos: cero en ambos lados, sin retroceso.
 - Salir completamente del encuadre u ocultarse: detener y desarmar. Volver, esperar coincidencias y pulsar Reanudar; no mover antes de esa accion.
 - Probar DETENER durante avance y giro: consigna cero y deshabilitacion.
