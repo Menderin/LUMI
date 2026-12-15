@@ -176,6 +176,9 @@ class DistanciaTests(unittest.TestCase):
         for k in range(3):d.actualizar((100,50,250,350),640,480,4+k*.1,'g')
         self.assertFalse(d.actualizar((100,50,250,150),640,480,5,'g')['distancia_m_valida'])
         self.assertFalse(d.actualizar((0,50,250,350),640,480,6,'g')['distancia_m_valida'])
+        corte = d.actualizar((100,50,250,480),640,480,6.1,'g')
+        self.assertFalse(corte['distancia_m_valida'])
+        self.assertEqual(corte['motivo_distancia'],'pies_al_borde')
         d.actualizar((100,50,250,350),640,480,7,'otra')
         self.assertIsNone(d.referencia)
 

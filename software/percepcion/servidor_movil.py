@@ -25,6 +25,11 @@ from .practica import (REPO, Video, abrir_camara, detectar, foto_parametros, gua
 from .seleccion_persona import SeleccionPersona
 
 CONTRATO = "lumi-vision-nuc-v1"
+GIROS_CAMARA = {
+    90: cv2.ROTATE_90_CLOCKWISE,
+    180: cv2.ROTATE_180,
+    270: cv2.ROTATE_90_COUNTERCLOCKWISE,
+}
 
 
 def jpeg(imagen):
@@ -326,6 +331,7 @@ class BancoVision:
                 descargar(ruta.parent)
             detector = DetectorOpenVINO(ruta,self.args.confianza,self.args.hilos)
             captura = abrir_camara(self.args)
+            giro = GIROS_CAMARA.get(self.args.giro_camara)
             guardar_json(self.carpeta/"configuracion.json",{**vars(self.args),"captura":foto_parametros(captura),
                 "runtime":detector.metadata,"commit":commit_local(),"movimiento_habilitado":False})
             log = (self.carpeta/"decisiones-movil.jsonl").open("w",encoding="utf-8")
@@ -335,6 +341,9 @@ class BancoVision:
                 if not ok:
                     raise RuntimeError("La camara dejo de entregar imagenes")
                 captura_ns = time.time_ns()  # Recepcion del frame; no tiempo del sensor USB.
+                # Un solo espacio de coordenadas para detección, distancia y vídeo.
+                if giro is not None:
+                    frame = cv2.rotate(frame, giro)
                 cajas = detectar(frame,detector)
                 with self.lock:
                     snap = self.procesar(frame,cajas,time.monotonic(),captura_ns=captura_ns)
@@ -463,6 +472,8 @@ def main():
     parser.add_argument("--host",default="0.0.0.0")
     parser.add_argument("--puerto",type=int,default=8080)
     parser.add_argument("--camara",type=int,default=0)
+    parser.add_argument("--giro-camara",type=int,choices=(0,*GIROS_CAMARA),default=0,
+                        help="Rotacion horaria de imagen en grados antes de detectar y transmitir")
     parser.add_argument("--metodo",choices=("histograma","cnn_reid"),default="histograma")
     parser.add_argument("--parametros",help="umbrales.json o auto")
     parser.add_argument("--umbral",type=float)

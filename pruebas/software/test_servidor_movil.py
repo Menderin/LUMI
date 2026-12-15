@@ -33,6 +33,39 @@ CAJAS=[(60,40,200,400),(380,40,520,400)]
 
 
 class SeleccionMovil(unittest.TestCase):
+    def test_giro_vertical_compartido_por_detector_y_video(self):
+        from unittest.mock import Mock, patch
+
+        modulo = "software.percepcion.servidor_movil"
+        original = np.zeros((120,160,3),np.uint8)
+        original[:20,:30] = (40,120,220)
+        esperado = cv2.rotate(original, cv2.ROTATE_90_CLOCKWISE)
+        caja = (10,20,90,145)
+        with tempfile.TemporaryDirectory() as carpeta:
+            args = argumentos()
+            args.descargar_modelo = False
+            args.confianza, args.hilos, args.giro_camara = .6, 2, 90
+            banco = BancoVision(args, Path(carpeta))
+            banco.webrtc = Mock()
+            captura = Mock()
+            captura.read.return_value = True, original
+
+            def detectar(frame, detector):
+                np.testing.assert_array_equal(frame, esperado)
+                banco.stop.set()
+                return [caja]
+
+            with patch(modulo+".abrir_camara", return_value=captura), \
+                 patch(modulo+".foto_parametros", return_value={}), \
+                 patch(modulo+".detectar", side_effect=detectar), \
+                 patch("software.percepcion.detector_openvino.DetectorOpenVINO", return_value=Mock(metadata={})):
+                banco.ejecutar()
+
+            self.assertIsNone(banco.error)
+            self.assertEqual((banco.snapshot["ancho"], banco.snapshot["alto"]), (120,160))
+            self.assertEqual(banco.snapshot["cajas"], [caja])
+            np.testing.assert_array_equal(banco.webrtc.publish.call_args.args[0], esperado)
+
     def test_asocia_reordenamiento_y_rechaza_superposicion(self):
         s=SeleccionPersona()
         s.caja=CAJAS[0]

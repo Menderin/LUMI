@@ -10,6 +10,8 @@ Arquitectura en uso: camara C925e -> detector OpenVINO person-detection-0202 -> 
 
 El seguimiento ya estaba conectado en codigo. Esta entrega agrega una seleccion explicita de ensayo elevado para probar consignas con la calibracion visual, y observabilidad del supervisor sobre el video WebRTC. No afirma validacion fisica del seguimiento ni precision metrica por haber probado el movimiento manual.
 
+Para montar la cámara en vertical, añade `--giro-camara 90` al mismo inicio. Si la imagen queda cabeza abajo, usa `--giro-camara 270`. El giro se aplica antes del detector, el enrolamiento, la estimación y la transmisión. Con el montaje definitivo, vuelve a enrolar y comprueba el cuerpo entero a 1,5 m antes de calibrar. Si el montaje solo permite verlo completo a 1,8 m o más, ajusta el encuadre antes de tomar la referencia de 1,5 m.
+
 ## Modo de ensayo elevado
 
 El arranque normal con perfil potencia requiere que la calibracion de distancia haya superado su validacion supervisada antes de emitir movimiento automatico. Para este ensayo de ruedas libres se admite:

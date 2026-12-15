@@ -77,6 +77,8 @@ def main():
     p.add_argument('--perfil',choices=('simulacion','seco','potencia'),default='simulacion')
     p.add_argument('--puerto',help='Puerto ESP, preferir /dev/serial/by-id/...')
     p.add_argument('--camara',type=int,default=0)
+    p.add_argument('--giro-camara',type=int,choices=(0,90,180,270),default=0,
+                   help='Rotacion horaria de la imagen antes de detectar y transmitir')
     p.add_argument('--limite',type=int,default=600)
     p.add_argument('--parametros')
     p.add_argument('--sin-webrtc',action='store_true')
@@ -112,6 +114,7 @@ def main():
     comandos=[['software.control.supervisor_operativo','--perfil',args.perfil,'--limite',str(args.limite)],
               ['software.comunicacion.puente_operativo','--perfil',args.perfil],
               ['software.percepcion.servidor_movil','--ros-operativo','--host','0.0.0.0','--camara',str(args.camara),'--sin-preparar-red']]
+    comandos[2] += ['--giro-camara', str(args.giro_camara)]
     if args.ensayo_elevado:comandos[0].append('--ensayo-elevado')
     if args.puerto:comandos[1]+=['--puerto',args.puerto]
     if not args.sin_webrtc:comandos[2].append('--webrtc')

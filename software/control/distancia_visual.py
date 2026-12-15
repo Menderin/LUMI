@@ -81,7 +81,22 @@ class DistanciaVisual:
         if not self.referencia or h is None:
             self.previa = None
             self.historial.clear()
-            self.ultimo = self.invalida('sin_calibracion' if not self.referencia else 'cuerpo_no_valido')
+            if not self.referencia:
+                motivo = 'sin_calibracion'
+            elif caja is None:
+                motivo = 'objetivo_sin_recuadro'
+            elif len(caja) == 4 and all(type(v) in (int, float) and math.isfinite(v) for v in caja):
+                if caja[1] < 5 and caja[3] > alto - 5:
+                    motivo = 'cabeza_y_pies_al_borde'
+                elif caja[1] < 5:
+                    motivo = 'cabeza_al_borde'
+                elif caja[3] > alto - 5:
+                    motivo = 'pies_al_borde'
+                else:
+                    motivo = 'recuadro_no_valido'
+            else:
+                motivo = 'recuadro_no_valido'
+            self.ultimo = self.invalida(motivo)
             return self.ultimo
         salto = self.previa is not None and abs(h-self.previa)/self.previa > .25
         self.previa = h

@@ -59,19 +59,25 @@ class LatestVideo:
                     centro = (w // 2, h // 2)
                     cv2.drawMarker(image, centro, (30,30,30), cv2.MARKER_CROSS, 26, 3)
                     cv2.drawMarker(image, centro, (245,245,245), cv2.MARKER_CROSS, 26, 1)
-                if control.get('ensayo_elevado'):
-                    cv2.rectangle(image,(0,0),(w-1,24),(0,0,110),-1)
+                # Las etiquetas van fuera de la imagen original para ver cabeza y pies.
+                elevado = control.get('ensayo_elevado')
+                superior = 24 if elevado else 0
+                image = cv2.copyMakeBorder(image, superior, 50, 0, 0, cv2.BORDER_CONSTANT)
+                if elevado:
+                    cv2.rectangle(image,(0,0),(w-1,23),(0,0,110),-1)
                     cv2.putText(image,'ENSAYO ELEVADO - SOLO RUEDAS EN EL AIRE',(6,17),
                                 cv2.FONT_HERSHEY_SIMPLEX,.45,(255,255,255),1)
-                cv2.rectangle(image,(0,h-51),(w-1,h-1),(0,0,0),-1)
-                etiqueta='SUPERVISOR: '+str(control.get('intencion','Detenido'))
-                cv2.putText(image,etiqueta,(6,h-31),cv2.FONT_HERSHEY_SIMPLEX,.45,(255,255,255),1)
-                d=distancia.get('distancia_m')
-                texto=f'd={d:.2f} m' if distancia.get('distancia_m_valida') and isinstance(d,(int,float)) else 'd=sin medida valida'
+                pie = h + superior
+                etiqueta='CONTROL ROS: '+str(control.get('intencion','Detenido'))
+                cv2.putText(image,etiqueta,(6,pie+18),cv2.FONT_HERSHEY_SIMPLEX,.45,(255,255,255),1)
+                # Usar la misma observación que produjo la consigna mostrada.
+                vision = control.get('vision') or distancia
+                d=vision.get('distancia_m')
+                texto=f'd={d:.2f} m' if vision.get('distancia_m_valida') and isinstance(d,(int,float)) else 'd=sin medida valida'
                 base = control.get('base') or {}
                 texto += f" | ROS {control.get('izquierda',0)}/{control.get('derecha',0)}"
                 texto += f" | ESP {base.get('applied_left','-')}/{base.get('applied_right','-')}"
-                cv2.putText(image,texto,(6,h-10),cv2.FONT_HERSHEY_SIMPLEX,.45,(255,255,255),1)
+                cv2.putText(image,texto,(6,pie+38),cv2.FONT_HERSHEY_SIMPLEX,.45,(255,255,255),1)
         with self.lock:
             self.sequence += 1
             self.value = (self.sequence,time.monotonic(),image)
