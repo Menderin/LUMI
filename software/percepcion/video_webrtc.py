@@ -44,13 +44,31 @@ class LatestVideo:
         self.value = None
         self.sequence = 0
 
-    def publish(self, frame, cajas, seleccionado, objetivo):
+    def publish(self, frame, cajas, seleccionado, objetivo, guia=None):
         # El video lleva recuadros incrustados; la seleccion usa OTRO snapshot atomico.
         image = frame.copy()
         for i, (x,y,r,b) in enumerate(cajas):
             color = (0,230,0) if i == objetivo else (255,220,80) if i == seleccionado else (0,190,255)
             cv2.rectangle(image,(x,y),(r-1,b-1),color,2)
             cv2.putText(image,f"Persona {i+1}",(x,max(18,y-5)),cv2.FONT_HERSHEY_SIMPLEX,.5,color,1)
+        if guia and isinstance(guia.get('control'),dict):
+            control=guia['control']; distancia=guia.get('distancia') or {}
+            h,w=image.shape[:2]
+            if w>=200 and h>=100:
+                if control.get('modo') in ('seguimiento','perdido'):
+                    for x in (round(w*.4),round(w*.6)):
+                        cv2.line(image,(x,24),(x,h-54),(190,190,190),1)
+                if control.get('ensayo_elevado'):
+                    cv2.rectangle(image,(0,0),(w-1,24),(0,0,110),-1)
+                    cv2.putText(image,'ENSAYO ELEVADO - SOLO RUEDAS EN EL AIRE',(6,17),
+                                cv2.FONT_HERSHEY_SIMPLEX,.45,(255,255,255),1)
+                cv2.rectangle(image,(0,h-51),(w-1,h-1),(0,0,0),-1)
+                etiqueta='SUPERVISOR: '+str(control.get('intencion','Detenido'))
+                cv2.putText(image,etiqueta,(6,h-31),cv2.FONT_HERSHEY_SIMPLEX,.45,(255,255,255),1)
+                d=distancia.get('distancia_m')
+                texto=f'd={d:.2f} m' if distancia.get('distancia_m_valida') and isinstance(d,(int,float)) else 'd=sin medida valida'
+                texto+=f" | I={control.get('izquierda',0)} D={control.get('derecha',0)} | meta 1.5 m"
+                cv2.putText(image,texto,(6,h-10),cv2.FONT_HERSHEY_SIMPLEX,.45,(255,255,255),1)
         with self.lock:
             self.sequence += 1
             self.value = (self.sequence,time.monotonic(),image)

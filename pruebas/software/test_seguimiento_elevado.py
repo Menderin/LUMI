@@ -1,0 +1,103 @@
+import unittest
+import uuid
+import numpy as np
+
+from software.control.control_operativo import ControlOperativo
+from software.control.distancia_visual import DistanciaVisual
+from software.comunicacion.protocolo_l2 import BaseSimulada
+from software.comunicacion.puente_operativo import PuenteL2
+from software.comunicacion.vision_ros import observacion
+from software.percepcion.experimentos import Identificador,recortar
+from software.percepcion.practica import resolver
+
+NS=10_000_000_000
+
+
+class SeguimientoElevadoTests(unittest.TestCase):
+    def preparar(self,elevado=True):
+        c=ControlOperativo('potencia',ensayo_elevado=elevado)
+        o=dict(v=1,metodo='histograma',sesion='v',secuencia=1,captura_unix_ns=NS,
+            galeria='g',identidad_valida=True,x_normalizada=.5,estado='siguiendo',
+            distancia_m_valida=True,distancia_m=1.5,distancia_instantanea_m=1.5,
+            distancia_validada=False,calibracion_id='cal')
+        c.observar(o,NS,0);c.feedback({**BaseSimulada().poll(),'dry_run':False},0)
+        for accion,extra in [('modo',{'modo':'seguimiento'}),('habilitar',{})]:
+            r=c.solicitar(dict(id=uuid.uuid4().hex,accion=accion,sesion_control=c.sesion,
+                emitido_unix_ns=NS,**extra),NS,0)
+            self.assertTrue(r['ok'],r)
+        c.feedback({**c.base,'armed':True,'rearme_id':c.rearme_id,'rearme_confirmado':True},0)
+        return c,o
+
+    def actualizar(self,c,o,**extra):
+        o.update(secuencia=o['secuencia']+1,**extra)
+        c.observar(o,NS,0)
+        cmd=c.evaluar(NS,0)
+        return cmd['izquierda'],cmd['derecha']
+
+    def test_objetivo_distancia_histeresis_y_no_retroceso(self):
+        c,o=self.preparar()
+        for d,esperado in [(1.5,(0,0)),(1.8,(0,0)),(1.81,(600,600)),
+                           (1.6,(600,600)),(1.5,(0,0)),(1.19,(0,0))]:
+            self.assertEqual(self.actualizar(c,o,distancia_m=d,distancia_instantanea_m=d),esperado)
+
+    def test_lados_corrigen_y_al_centrarse_paran_el_giro(self):
+        c,o=self.preparar()
+        self.assertEqual(self.actualizar(c,o,x_normalizada=.2),(-600,600))
+        self.assertEqual(self.actualizar(c,o,x_normalizada=.5),(0,0))
+        self.assertEqual(self.actualizar(c,o,x_normalizada=.8),(600,-600))
+        self.assertEqual(c.estado(0)['intencion'],'Girar derecha')
+
+    def test_elevado_no_elude_calibracion_ni_rango(self):
+        for cambios in ({'calibracion_id':None},{'distancia_m_valida':False},
+                        {'distancia_instantanea_m':1.2},{'distancia_instantanea_m':2.3},
+                        {'distancia_m':None}):
+            c,o=self.preparar()
+            datos={'distancia_m':2.,'distancia_instantanea_m':2.,**cambios}
+            self.assertEqual(self.actualizar(c,o,**datos),(0,0))
+
+    def test_en_suelo_se_conserva_el_bloqueo_de_validacion(self):
+        c,o=self.preparar(False)
+        self.assertEqual(self.actualizar(c,o,distancia_m=2.,distancia_instantanea_m=2.),(0,0))
+        self.assertEqual(c.motivo,'validacion_distancia_pendiente')
+
+    def test_perdida_y_ambiguedad_detienen_sin_rearme_automatico(self):
+        for motivo in ('ausencia','ambiguedad'):
+            c,o=self.preparar()
+            self.assertEqual(self.actualizar(c,o,distancia_m=2.,distancia_instantanea_m=2.),(600,600))
+            self.assertEqual(self.actualizar(c,o,identidad_valida=False,estado='perdido',motivo=motivo),(0,0))
+            self.assertFalse(c.habilitado)
+            self.assertEqual(self.actualizar(c,o,identidad_valida=True,estado='siguiendo'),(0,0))
+            self.assertFalse(c.habilitado)
+
+    def test_bandera_solo_en_perfil_potencia(self):
+        for perfil in ('seco','simulacion'):
+            with self.assertRaises(ValueError):ControlOperativo(perfil,ensayo_elevado=True)
+
+    def test_histograma_calibracion_observacion_y_orden_real_de_control(self):
+        caja_ref=(270,60,370,380)
+        muestra=np.full((320,100,3),(30,70,180),np.uint8)
+        modelo=Identificador([muestra.copy() for _ in range(24)],{'metodo':'histograma'},None)
+        distancia=DistanciaVisual();distancia.iniciar(0,'g',(640,480))
+        for n in range(31):distancia.actualizar(caja_ref,640,480,n*.1,'g')
+        caja=(270,80,370,320) # altura240: referencia320 -> 2m
+        frame=np.zeros((480,640,3),np.uint8);frame[80:320,270:370]=(30,70,180)
+        for n in range(3):distancia.actualizar(caja,640,480,3.1+n*.1,'g')
+        distancias=[modelo.distancia(recortar(frame,caja))]
+        indice,motivo=resolver(distancias,.45,.08)
+        self.assertEqual(indice,0)
+        self.assertAlmostEqual(distancia.estado()['distancia_m'],2.)
+        snapshot=dict(frame_id='v:2',candidato_identidad=indice,cajas=[caja],ancho=640,
+            estado={'metodo':'histograma','estado':'siguiendo'},distancias=distancias,
+            motivo=motivo,distancia=distancia.estado())
+        dato=observacion(snapshot,'v',NS,'g')
+        c,_=self.preparar();c.observar(dato,NS,0)
+        cmd=c.evaluar(NS,0)
+        self.assertTrue(cmd['habilitar']);self.assertEqual((cmd['izquierda'],cmd['derecha']),(600,600))
+        link=BaseSimulada();link.state['dry_run']=False
+        puente=PuenteL2(link,'potencia')
+        for _ in range(3):
+            cmd=c.evaluar(NS,0);puente.recibir(cmd,NS,0);puente.tick(NS,0)
+        self.assertEqual((link.state['left'],link.state['right']),(600,600))
+
+
+if __name__=='__main__':unittest.main()

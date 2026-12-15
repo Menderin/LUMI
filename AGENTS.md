@@ -112,3 +112,8 @@ Leer [cierre y camara](docs/trabajo/cierre-y-camara.md). El fallo de vision debe
 ## Rearme y mando 0.10.1
 
 Leer [rearme persistente](docs/trabajo/rearme-persistente-0101.md). Habilitar es pulsacion unica; conservar cero al soltar y habilitacion normal. Confirmacion ROS requiere ID de rearme actual; no usar armed aislado como ACK. App0.10.1 muestra motivo_desarme original. Mantener watchdogs y STOP global en manual/IA. Firmware L2 no cambia; actualizar app y NUC conjuntamente.
+
+
+## Ensayo de seguimiento elevado — 2026-12-15
+
+Leer [ensayo con ruedas elevadas](docs/trabajo/ensayo-seguimiento-elevado.md). Usuario confirma movimiento manual correcto y autoriza ensayo IA con ruedas en el aire. `--ensayo-elevado` solo con perfil potencia permite ensayar tras calibrar a1,5m, sin falsificar validacion en suelo. Mantener identidad, distancia valida, ACK y watchdogs. Corregir giro solo mientras el objetivo siga visible; ausencia/ambiguedad detienen y requieren Reanudar. No agregar busqueda con rotaciones. App0.10.1 y firmware existentes se conservan.

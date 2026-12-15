@@ -9,9 +9,14 @@ def entero(v, lo, hi):
 
 
 class ControlOperativo:
-    def __init__(self, perfil='simulacion', limite=600):
+    def __init__(self, perfil='simulacion', limite=600, *, ensayo_elevado=False):
         if perfil not in ('simulacion','seco','potencia') or not entero(limite,1,600):
             raise ValueError('Perfil/limite invalido')
+        if type(ensayo_elevado) is not bool or (ensayo_elevado and perfil!='potencia'):
+            raise ValueError('Ensayo elevado requiere perfil potencia explicito')
+        self.ensayo_elevado=ensayo_elevado
+        self.intencion='Detenido'
+        self.pedido=(0,0)
         self.perfil, self.limite = perfil, limite
         self.sesion = uuid.uuid4().hex
         self.modo = 'detenido'
@@ -48,6 +53,8 @@ class ControlOperativo:
         self.avanzando = False
         self.direccion.actualizar(None,1)
         self.motivo = motivo
+        self.intencion='Detenido'
+        self.pedido=(0,0)
 
     def observar(self, d, ahora_ns, ahora):
         try:
@@ -171,6 +178,7 @@ class ControlOperativo:
 
     def evaluar(self, ahora_ns, ahora):
         i=r=0
+        self.intencion='Detenido'
         if self.habilitado:
             if not self.rearme_visto and ahora-self.rearme_desde>=.5:
                 self.parar('rearme_no_confirmado')
@@ -184,6 +192,7 @@ class ControlOperativo:
                     self.parar('gesto_caducado')
                 else:
                     i,r=self.manual
+                    self.intencion='Mando manual' if i or r else 'Manual listo'
             elif self.modo=='seguimiento':
                 o=self.obs
                 if not o['identidad_valida'] or o.get('estado')!='siguiendo':
@@ -192,11 +201,17 @@ class ControlOperativo:
                     d=o.get('distancia_m'); raw=o.get('distancia_instantanea_m')
                     valido=(o.get('distancia_m_valida') is True and type(d) in (int,float) and
                             math.isfinite(d) and 1.2 <= d <= 2.2 and type(raw) in (int,float) and
-                            math.isfinite(raw) and raw>1.2)
+                            math.isfinite(raw) and 1.2 < raw <= 2.2)
                     if not valido:
                         self.avanzando=False; self.motivo='distancia_invalida_o_cercana'
-                    elif self.perfil=='potencia' and o.get('distancia_validada') is not True:
+                        self.intencion='Detener: distancia no valida o fuera de rango'
+                        self.direccion.actualizar(None,1)
+                    elif self.perfil=='potencia' and o.get('distancia_validada') is not True and not self.ensayo_elevado:
                         self.avanzando=False; self.motivo='validacion_distancia_pendiente'
+                        self.intencion='Detener: falta validacion de distancia'
+                    elif self.ensayo_elevado and not o.get('calibracion_id'):
+                        self.avanzando=False; self.motivo='calibracion_requerida'
+                        self.intencion='Detener: calibrar a 1,5 m'
                     else:
                         x=o['x_normalizada']
                         zona=self.direccion.actualizar((x,0,x,1),1)['zona']
@@ -207,8 +222,13 @@ class ControlOperativo:
                             if d<=1.5: self.avanzando=False
                             if self.avanzando: i=r=self.limite
                         self.motivo='objetivo_valido'
+                        self.intencion=('Girar izquierda' if zona=='izquierda' else 'Girar derecha' if zona=='derecha'
+                                        else 'Avanzar' if self.avanzando else 'Alineado: mantener distancia')
         # Autorizar no implica confirmar recepcion: durante rearme mantener consigna cero.
-        if not self.habilitado or not self.rearme_visto: i=r=0
+        if not self.habilitado or not self.rearme_visto:
+            i=r=0
+            self.intencion='Confirmando rearme' if self.habilitado else 'Detenido'
+        self.pedido=(i,r)
         self.secuencia+=1
         return dict(v=2,sesion=self.sesion,secuencia=self.secuencia,emitido_unix_ns=ahora_ns,
                     habilitar=self.habilitado,rearme_id=self.rearme_id,izquierda=i,derecha=r)
@@ -218,4 +238,7 @@ class ControlOperativo:
         return dict(v=1,sesion_control=self.sesion,modo=self.modo,habilitado=self.habilitado,
                     rearme_id=self.rearme_id,perfil=self.perfil,motivo=self.motivo,base=base,
                     rearme_confirmado=self.habilitado and self.rearme_visto,motivo_desarme=self.motivo_desarme,
+                    ensayo_elevado=self.ensayo_elevado,zona=self.direccion.zona,intencion=self.intencion,
+                    izquierda=self.pedido[0],derecha=self.pedido[1],
+                    distancia_objetivo_m=1.5,distancia_min_m=1.2,distancia_inicio_avance_m=1.8,
                     limite_pwm=self.limite,vision_estado=self.obs.get("estado") if self.obs else None,movimiento_habilitado=bool(self.habilitado and base and base['armed'] and not base['dry_run']))

@@ -80,12 +80,14 @@ def main():
     p.add_argument('--limite',type=int,default=600)
     p.add_argument('--parametros')
     p.add_argument('--sin-webrtc',action='store_true')
+    p.add_argument('--ensayo-elevado',action='store_true',help='Confirmacion de ruedas elevadas: seguimiento de banco tras calibracion, sin validacion en suelo')
     red=p.add_mutually_exclusive_group()
     red.add_argument('--preparar-red',dest='preparar_red',action='store_true',help='Compatibilidad: ahora es automatico')
     red.add_argument('--sin-preparar-red',dest='preparar_red',action='store_false',help='Omitir reparacion solo para diagnostico')
     p.set_defaults(preparar_red=True)
     args=p.parse_args()
     if not 1<=args.limite<=600:p.error('Limite de duty 1..600')
+    if args.ensayo_elevado and args.perfil!='potencia':p.error('Ensayo elevado requiere perfil potencia')
     requeridos=['rclpy','cv2','openvino','yaml']+([] if args.sin_webrtc else ['aiortc'])
     faltan=[x for x in requeridos if importlib.util.find_spec(x) is None]
     if faltan:p.error('Faltan '+', '.join(faltan)+'. Cargar Jazzy y entorno virtual.')
@@ -110,6 +112,7 @@ def main():
     comandos=[['software.control.supervisor_operativo','--perfil',args.perfil,'--limite',str(args.limite)],
               ['software.comunicacion.puente_operativo','--perfil',args.perfil],
               ['software.percepcion.servidor_movil','--ros-operativo','--host','0.0.0.0','--camara',str(args.camara),'--sin-preparar-red']]
+    if args.ensayo_elevado:comandos[0].append('--ensayo-elevado')
     if args.puerto:comandos[1]+=['--puerto',args.puerto]
     if not args.sin_webrtc:comandos[2].append('--webrtc')
     if args.parametros:comandos[2]+=['--parametros',args.parametros]
@@ -121,6 +124,7 @@ def main():
             procesos.append(subprocess.Popen([sys.executable,'-u','-m']+cmd,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,start_new_session=(os.name!='nt')))
         print(f'Perfil {args.perfil}. Arranque detenido. Registros: {ruta}',flush=True)
         print('App: http://10.42.0.1:8080. Ctrl+C detiene toda la cadena.',flush=True)
+        if args.ensayo_elevado:print('ENSAYO ELEVADO: solo ruedas en el aire. Calibrar a 1,5 m antes de iniciar seguimiento.',flush=True)
         while True:
             for proceso,nombre in zip(procesos,('supervisor','usb','vision')):
                 if proceso.poll() is not None:

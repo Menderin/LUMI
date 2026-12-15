@@ -79,7 +79,7 @@ class BancoVision:
             fase = "seleccionado" if self.seleccion.caja is not None else "seleccionando"
         control = self.publicador_ros.estado_control() if self.operativo and self.publicador_ros else None
         return {**e, "estado":fase,"servidor":CONTRATO,"movimiento_habilitado":bool(control and control.get("movimiento_habilitado")),
-                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.0","frame_id":f"{self.prefijo}:{self.secuencia}",
+                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.1","frame_id":f"{self.prefijo}:{self.secuencia}",
                 "metodo":self.args.metodo,"umbral":self.args.umbral,"margen":self.args.margen,
                 "fps":round(self.fps,1),"procesamiento_ms":round(self.latencia_ms,1),
                 "error":self.error,"mensaje":self.error or e["mensaje"],
@@ -282,7 +282,8 @@ class BancoVision:
             galeria = f"{self.prefijo}:galeria-{r.intentos}" if self.identificador is not None else None
             self.publicador_ros.publicar(observacion(self.snapshot,self.prefijo,captura_ns,galeria))
         if self.webrtc is not None:
-            self.webrtc.publish(frame,cajas,seleccionado,candidato if siguiendo else None)
+            self.webrtc.publish(frame,cajas,seleccionado,candidato if siguiendo else None,
+                                {"control":self.snapshot["estado"].get("control"),"distancia":self.distancia.estado()})
         return self.snapshot
 
     def ejecutar(self):
