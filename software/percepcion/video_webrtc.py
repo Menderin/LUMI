@@ -56,7 +56,8 @@ class LatestVideo:
             h,w=image.shape[:2]
             if w>=200 and h>=100:
                 if control.get('modo') in ('seguimiento','perdido'):
-                    for x in (round(w*.4),round(w*.6)):
+                    for x in (round(w*control.get('zona_entrada_izquierda',.4)),
+                              round(w*control.get('zona_entrada_derecha',.6))):
                         cv2.line(image,(x,24),(x,h-54),(190,190,190),1)
                 if control.get('ensayo_elevado'):
                     cv2.rectangle(image,(0,0),(w-1,24),(0,0,110),-1)

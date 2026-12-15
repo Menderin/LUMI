@@ -19,7 +19,7 @@ def observacion(snapshot, sesion, captura_ns, galeria):
             "motivo": snapshot["motivo"], "distancia_m": None,
             "distancia_m_valida": False, "movimiento_habilitado": False,
             **{k:distancia[k] for k in ("distancia_m","distancia_instantanea_m","distancia_m_valida",
-                                      "distancia_validada","calibracion_id","calibrando") if k in distancia}}
+                                      "distancia_validada","calibracion_id","calibrando","motivo_distancia") if k in distancia}}
 
 
 class PublicadorVision:

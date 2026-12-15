@@ -42,9 +42,9 @@ class SeguimientoElevadoTests(unittest.TestCase):
 
     def test_lados_corrigen_y_al_centrarse_paran_el_giro(self):
         c,o=self.preparar()
-        self.assertEqual(self.actualizar(c,o,x_normalizada=.2),(-600,600))
+        self.assertEqual(self.actualizar(c,o,x_normalizada=.39),(-600,600))
         self.assertEqual(self.actualizar(c,o,x_normalizada=.5),(0,0))
-        self.assertEqual(self.actualizar(c,o,x_normalizada=.8),(600,-600))
+        self.assertEqual(self.actualizar(c,o,x_normalizada=.61),(600,-600))
         self.assertEqual(c.estado(0)['intencion'],'Girar derecha')
 
     def test_elevado_no_elude_calibracion_ni_rango(self):

@@ -5,6 +5,8 @@ from dataclasses import dataclass
 @dataclass
 class DireccionSimulada:
     zona: str = "detenido"
+    entrada_izquierda: float = .37
+    entrada_derecha: float = .63
 
     def actualizar(self, caja, ancho, *, buscando=False):
         if caja is None:
@@ -12,9 +14,9 @@ class DireccionSimulada:
             return {"zona": self.zona, "x_normalizada": None,
                     "intencion": "Buscando objetivo" if buscando else "Detener / sin objetivo"}
         x = (caja[0] + caja[2]) / (2 * ancho)
-        if x < .37:
+        if x < self.entrada_izquierda:
             self.zona = "izquierda"
-        elif x > .63:
+        elif x > self.entrada_derecha:
             self.zona = "derecha"
         elif self.zona == "izquierda" and x < .43:
             pass

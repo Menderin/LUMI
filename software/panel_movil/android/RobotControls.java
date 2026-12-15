@@ -79,7 +79,7 @@ final class RobotControls {
         JSONObject b=state.optJSONObject("base");
         String applied=b==null?"Sin feedback USB":("Pedido I="+b.optInt("left")+" D="+b.optInt("right")+
             " · aplicado I="+b.optInt("applied_left")+" D="+b.optInt("applied_right")+
-            " · seq="+b.optLong("seq")+(b.optBoolean("dry_run")?" · sin potencia":""));
+            " · USB "+b.optString("bridge_fault","—")+" · seq="+b.optLong("seq")+(b.optBoolean("dry_run")?" · sin potencia":""));
         String armado=state.optBoolean("habilitado")?(state.optBoolean("rearme_confirmado")?
             "Habilitado · rearme confirmado":"Habilitando · esperando ESP"):"Deshabilitado";
         String causa=state.isNull("motivo_desarme")?"":("\nÚltimo desarme: "+state.optString("motivo_desarme"));
@@ -91,10 +91,16 @@ final class RobotControls {
             (d!=null&&d.optBoolean("calibrando")?"\nCalibrando: permanece quieto a 1,5 m":""));
         if(touching&&(!ready||!state.optBoolean("habilitado")||!state.optString("rearme_id").equals(token))) release();
     }
-    boolean operativo(){return state.optBoolean("disponible");}
+    private boolean iniciandoSeguimiento;
     boolean controlVisible(){return manualOpen;}
     boolean puedeRearmarSeguimiento(){return state.optBoolean("disponible")&&!state.optBoolean("habilitado");}
     void follow(String accion){
+        if(iniciandoSeguimiento)return;
+        if(!state.optBoolean("disponible")){
+            Toast.makeText(activity,"Control ROS sin estado vigente. Espera la conexión y vuelve a pulsar.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        iniciandoSeguimiento=true;
         release();
         actions.execute(()->{
             try{
@@ -119,6 +125,7 @@ final class RobotControls {
                 JSONObject h=body("id",UUID.randomUUID().toString());h.put("sesion_control",c.getString("sesion_control"));
                 transport.request("/api/control/habilitar",h);
             }catch(Exception e){ui.post(()->{stop("error_seguimiento");Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show();});}
+            finally{ui.post(()->iniciandoSeguimiento=false);}
         });
     }
     private void action(String path,JSONObject body){

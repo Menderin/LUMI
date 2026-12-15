@@ -31,7 +31,7 @@ class ControlOperativo:
         self.gestos = {}
         self.manual_t = -1e9
         self.avanzando = False
-        self.direccion = DireccionSimulada()
+        self.direccion = DireccionSimulada(entrada_izquierda=.40, entrada_derecha=.60)
         self.secuencia = 0
         self.motivo = 'arranque'
         self.motivo_desarme = None
@@ -235,10 +235,18 @@ class ControlOperativo:
 
     def estado(self, ahora):
         base=self.base if self.base is not None and 0 <= ahora-self.base_t < .2 else None
+        vision = None
+        if self.obs is not None:
+            vision = {campo: self.obs.get(campo) for campo in (
+                'frame_id', 'identidad_valida', 'x_normalizada', 'motivo', 'motivo_distancia',
+                'distancia_m', 'distancia_instantanea_m', 'distancia_m_valida', 'distancia_validada')}
+            vision['edad_recepcion_ms'] = round((ahora-self.obs_t)*1000)
         return dict(v=1,sesion_control=self.sesion,modo=self.modo,habilitado=self.habilitado,
                     rearme_id=self.rearme_id,perfil=self.perfil,motivo=self.motivo,base=base,
                     rearme_confirmado=self.habilitado and self.rearme_visto,motivo_desarme=self.motivo_desarme,
                     ensayo_elevado=self.ensayo_elevado,zona=self.direccion.zona,intencion=self.intencion,
                     izquierda=self.pedido[0],derecha=self.pedido[1],
                     distancia_objetivo_m=1.5,distancia_min_m=1.2,distancia_inicio_avance_m=1.8,
-                    limite_pwm=self.limite,vision_estado=self.obs.get("estado") if self.obs else None,movimiento_habilitado=bool(self.habilitado and base and base['armed'] and not base['dry_run']))
+                    zona_entrada_izquierda=self.direccion.entrada_izquierda,
+                    zona_entrada_derecha=self.direccion.entrada_derecha,
+                    vision=vision, limite_pwm=self.limite,vision_estado=self.obs.get("estado") if self.obs else None,movimiento_habilitado=bool(self.habilitado and base and base['armed'] and not base['dry_run']))

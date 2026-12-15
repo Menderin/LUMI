@@ -121,7 +121,8 @@ public class VisionActivity extends Activity {
         cancel=button(enrollment,"Cancelar"); cancel.setOnClickListener(v->action("cancelar"));
         follow=button(menu,"Iniciar seguimiento visual");
         follow.setOnClickListener(v->{String accion=robotOperational&&phase.equals("siguiendo")?"rearmar":phase.equals("perdido")?"reanudar":"iniciar_seguimiento";
-            if(robotControls!=null&&robotControls.operativo())robotControls.follow(accion);else action(accion);});
+            if(robotOperational && robotControls!=null)robotControls.follow(accion);
+            else action(accion);});
         robotControls=new RobotControls(this,menu,new RobotControls.Transport(){
             public JSONObject request(String path,JSONObject body)throws Exception{
                 return VisionActivity.this.request(path,body,wifi,base);
