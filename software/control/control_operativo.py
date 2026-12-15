@@ -209,6 +209,11 @@ class ControlOperativo:
                         bloqueo = 'objetivo_demasiado_cerca'
                     elif max(d, raw) > 2.2:
                         bloqueo = 'objetivo_fuera_de_rango'
+                    elif o.get('recorte_lateral') is True and (
+                        not self.ensayo_elevado or
+                        self.direccion.entrada_izquierda <= o['x_normalizada'] <= self.direccion.entrada_derecha
+                    ):
+                        bloqueo = 'recorte_lateral'
                     if bloqueo:
                         self.avanzando = False
                         self.motivo = bloqueo
@@ -251,7 +256,7 @@ class ControlOperativo:
         if self.obs is not None:
             vision = {campo: self.obs.get(campo) for campo in (
                 'frame_id', 'identidad_valida', 'caja', 'x_normalizada', 'motivo', 'motivo_distancia',
-                'distancia_m', 'distancia_instantanea_m', 'distancia_m_valida', 'distancia_validada')}
+                'distancia_m', 'distancia_instantanea_m', 'distancia_m_valida', 'distancia_validada', 'recorte_lateral')}
             vision['edad_recepcion_ms'] = round((ahora-self.obs_t)*1000)
         return dict(v=1,sesion_control=self.sesion,modo=self.modo,habilitado=self.habilitado,
                     rearme_id=self.rearme_id,perfil=self.perfil,motivo=self.motivo,base=base,

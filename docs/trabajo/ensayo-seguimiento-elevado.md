@@ -36,7 +36,7 @@ Sin esa bandera el bloqueo de validacion en suelo permanece activo. No se cambia
 | Objetivo visible a izquierda, distancia valida >1,2m y hasta2,2m | Izquierdo en cero, derecho adelante, para recentrar |
 | Objetivo visible a derecha, distancia valida >1,2m y hasta2,2m | Izquierdo adelante, derecho en cero, para recentrar |
 | Alineado tras un giro | Finalizar giro y aplicar regla longitudinal |
-| Cuerpo truncado, estimacion invalida, distancia >2,2m | Cero; no interpretar automaticamente como persona lejos a la que acelerar |
+| Cabeza o pies fuera del cuadro, estimacion invalida, distancia >2,2m | Cero |
 | Objetivo ausente, identidad rechazada o ambigua | Parada/desarme, camara sigue buscando desde posicion detenida |
 | Objetivo recuperado | Tras tres coincidencias se ofrece Reanudar; el operador autoriza |
 | DETENER ROBOT | Cero y deshabilitacion, sin reanudacion automatica |
@@ -102,3 +102,4 @@ Registros: datos/enrolamientos/movil-*; datos/procesados/control-*, base-l2-* y 
 Pruebas de limites1,2/1,5/1,8/2,2m, histeresis, giros y centrado, ausencia/ambiguedad y no rearme automatico, prohibicion de ensayo elevado en otros perfiles y conservacion de validacion en suelo. Prueba sintetica de histograma -> seleccion -> calibracion de altura -> observacion -> supervisor -> consignas del puente. Se mantienen las regresiones anteriores de enrolamiento y paradas. No se activaron camara ni motores desde las herramientas al preparar esta entrega.
 
 Resultado de esta entrega: 44 pruebas locales correctas entre seguimiento, enrolamiento, rearme, HTTP, video y cierre. Inspeccion visual del overlay con una imagen sintetica. Ensayo fisico del seguimiento pendiente en el NUC del laboratorio.
+La vista WebRTC muestra una cruceta central. La calibracion manual toma un minimo de 3 segundos y puede esperar hasta 8 para reunir 20 cajas completas a 1,5 m. En ensayo elevado se admite corregir hacia un lado si solo se recorta lateralmente la caja y la altura sigue estable y dentro del rango. El recorte lateral bloquea el avance centrado y cualquier movimiento en perfil potencia sin ensayo elevado. Al cambiar entre caja completa y recortada se reinicia el filtro. El pie del video muestra los valores solicitados por ROS y los aplicados que reporta la ESP.

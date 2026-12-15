@@ -54,7 +54,7 @@ class SeguimientoElevadoTests(unittest.TestCase):
     def test_elevado_no_elude_calibracion_ni_rango(self):
         for cambios in ({'calibracion_id':None},{'distancia_m_valida':False},
                         {'distancia_instantanea_m':1.2},{'distancia_instantanea_m':2.3},
-                        {'distancia_m':None}):
+                        {'distancia_m':None},{'recorte_lateral':True}):
             c,o=self.preparar()
             datos={'distancia_m':2.,'distancia_instantanea_m':2.,**cambios}
             self.assertEqual(self.actualizar(c,o,**datos),(0,0))
@@ -102,6 +102,31 @@ class SeguimientoElevadoTests(unittest.TestCase):
         for _ in range(3):
             cmd=c.evaluar(NS,0);puente.recibir(cmd,NS,0);puente.tick(NS,0)
         self.assertEqual((link.state['left'],link.state['right']),(600,600))
+
+        # Misma altura a la derecha, con recorte lateral. El histograma
+        # sigue identificando y el puente recibe solo rueda izquierda.
+        caja = (540, 80, 640, 320)
+        frame.fill(0)
+        frame[80:320,540:640] = (30,70,180)
+        puntuacion = modelo.distancia(recortar(frame, caja))
+        indice, motivo = resolver([puntuacion], .45, .08)
+        self.assertEqual(indice, 0)
+        for n in range(3):
+            distancia.actualizar(caja, 640, 480, 3.5+n*.1, 'g')
+        snapshot.update(frame_id='v:3', candidato_identidad=indice, cajas=[caja],
+                        distancias=[puntuacion], motivo=motivo, distancia=distancia.estado())
+        c.observar(observacion(snapshot, 'v', NS, 'g'), NS, 0)
+        puente.recibir(c.evaluar(NS, 0), NS, 0)
+        puente.tick(NS, 0)
+        self.assertEqual((link.state['left'], link.state['right']), (600, 0))
+
+        snapshot.update(frame_id='v:4', candidato_identidad=None, cajas=[], motivo='ausencia')
+        snapshot['estado']['estado'] = 'perdido'
+        c.observar(observacion(snapshot, 'v', NS, 'g'), NS, 0)
+        puente.recibir(c.evaluar(NS, 0), NS, 0)
+        puente.tick(NS, 0)
+        self.assertFalse(link.state['armed'])
+        self.assertEqual((link.state['left'], link.state['right']), (0, 0))
 
 
 if __name__=='__main__':unittest.main()

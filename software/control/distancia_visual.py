@@ -14,10 +14,12 @@ class DistanciaVisual:
         self.galeria = None
         self.geometria = None
         self.fin = None
+        self.minimo_hasta = None
         self.alturas = []
         self.referencia = None
         self.origen = None
         self.previa = None
+        self.recorte_previo = False
         self.historial = deque(maxlen=3)
         self.validada = False
         self.mensaje = 'Sin calibracion'
@@ -31,9 +33,10 @@ class DistanciaVisual:
         if not galeria:
             raise ValueError('Primero aprobar galeria e identificar objetivo')
         self.reiniciar()
-        self.galeria, self.geometria, self.fin = galeria, tuple(geometria), ahora+3
+        self.galeria, self.geometria = galeria, tuple(geometria)
+        self.minimo_hasta, self.fin = ahora + 3, ahora + 8
         self.origen = 'calibracion_separada_1.5m'
-        self.mensaje = 'Permanece erguido a 1,5 m durante 3 segundos'
+        self.mensaje = 'Quieto a 1,5 m, con cabeza y pies visibles, hasta guardar la referencia'
 
     def aprobar_enrolamiento(self, alturas, galeria, geometria):
         """Referencia declarada a 1,5 m; solo muestras previas al giro."""
@@ -50,23 +53,21 @@ class DistanciaVisual:
         return True
 
     @staticmethod
-    def altura_usable(caja, ancho, alto):
+    def altura_usable(caja, ancho, alto, *, margen_lateral=5):
         usable = (caja is not None and len(caja) == 4 and
                   all(type(v) in (int,float) and math.isfinite(v) for v in caja) and
-                  caja[0] >= 5 and caja[1] >= 5 and caja[2] <= ancho-5 and caja[3] <= alto-5 and
+                  caja[0] >= margen_lateral and caja[1] >= 5 and caja[2] <= ancho-margen_lateral and caja[3] <= alto-5 and
                   caja[2] > caja[0] and caja[3] > caja[1])
         return caja[3]-caja[1] if usable else None
 
     def actualizar(self, caja, ancho, alto, ahora, galeria):
         if self.galeria and (galeria != self.galeria or (ancho, alto) != self.geometria):
             self.reiniciar()
-        h = self.altura_usable(caja, ancho, alto)
-        usable = h is not None
+        altura_completa = self.altura_usable(caja, ancho, alto)
         if self.fin is not None:
-            if ahora < self.fin:
-                if usable:
-                    self.alturas.append(h)
-            else:
+            if ahora < self.fin and altura_completa is not None:
+                self.alturas.append(altura_completa)
+            if ahora >= self.fin or (ahora >= self.minimo_hasta and len(self.alturas) >= 20):
                 self.fin = None
                 if len(self.alturas) >= 20:
                     self.referencia = statistics.median(self.alturas)
@@ -75,7 +76,9 @@ class DistanciaVisual:
                     self.mensaje = 'Fallo: menos de 20 recuadros validos. Repetir calibracion'
             self.ultimo = self.invalida('calibrando' if self.fin else 'calibracion_finalizada')
             return self.ultimo
-        if not self.referencia or not usable:
+        # El recorte lateral no elimina la altura, pero se marca para limitar la actuación.
+        h = self.altura_usable(caja, ancho, alto, margen_lateral=0)
+        if not self.referencia or h is None:
             self.previa = None
             self.historial.clear()
             self.ultimo = self.invalida('sin_calibracion' if not self.referencia else 'cuerpo_no_valido')
@@ -86,6 +89,10 @@ class DistanciaVisual:
             self.historial.clear()
             self.ultimo = self.invalida('salto_altura')
             return self.ultimo
+        recorte_lateral = altura_completa is None
+        if recorte_lateral != self.recorte_previo:
+            self.historial.clear()
+        self.recorte_previo = recorte_lateral
         instantanea = 1.5*self.referencia/h
         self.historial.append(instantanea)
         if len(self.historial) < 3:
@@ -93,7 +100,8 @@ class DistanciaVisual:
         else:
             self.ultimo = dict(distancia_m=statistics.median(self.historial),
                 distancia_instantanea_m=instantanea, distancia_m_valida=True,
-                distancia_validada=self.validada, calibracion_id=self.id, motivo_distancia='estimacion_visual')
+                distancia_validada=self.validada, calibracion_id=self.id,
+                recorte_lateral=recorte_lateral, motivo_distancia='estimacion_visual')
         return self.ultimo
 
     def aceptar_validacion(self, informe):

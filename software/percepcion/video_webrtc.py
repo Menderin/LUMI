@@ -56,9 +56,9 @@ class LatestVideo:
             h,w=image.shape[:2]
             if w>=200 and h>=100:
                 if control.get('modo') in ('seguimiento','perdido'):
-                    for x in (round(w*control.get('zona_entrada_izquierda',.4)),
-                              round(w*control.get('zona_entrada_derecha',.6))):
-                        cv2.line(image,(x,24),(x,h-54),(190,190,190),1)
+                    centro = (w // 2, h // 2)
+                    cv2.drawMarker(image, centro, (30,30,30), cv2.MARKER_CROSS, 26, 3)
+                    cv2.drawMarker(image, centro, (245,245,245), cv2.MARKER_CROSS, 26, 1)
                 if control.get('ensayo_elevado'):
                     cv2.rectangle(image,(0,0),(w-1,24),(0,0,110),-1)
                     cv2.putText(image,'ENSAYO ELEVADO - SOLO RUEDAS EN EL AIRE',(6,17),
@@ -68,7 +68,9 @@ class LatestVideo:
                 cv2.putText(image,etiqueta,(6,h-31),cv2.FONT_HERSHEY_SIMPLEX,.45,(255,255,255),1)
                 d=distancia.get('distancia_m')
                 texto=f'd={d:.2f} m' if distancia.get('distancia_m_valida') and isinstance(d,(int,float)) else 'd=sin medida valida'
-                texto+=f" | I={control.get('izquierda',0)} D={control.get('derecha',0)} | meta 1.5 m"
+                base = control.get('base') or {}
+                texto += f" | ROS {control.get('izquierda',0)}/{control.get('derecha',0)}"
+                texto += f" | ESP {base.get('applied_left','-')}/{base.get('applied_right','-')}"
                 cv2.putText(image,texto,(6,h-10),cv2.FONT_HERSHEY_SIMPLEX,.45,(255,255,255),1)
         with self.lock:
             self.sequence += 1
