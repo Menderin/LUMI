@@ -72,16 +72,31 @@ class GatewayOperativo(PublicadorVision):
             finally:
                 self.pending.pop(id_,None)
 
+    def _detenido_confirmado(self):
+        e=self.estado_control(); b=e.get('base')
+        return bool(e.get('disponible') and e.get('habilitado') is False and
+                    e.get('modo')=='detenido' and b and b.get('armed') is False and
+                    b.get('applied_left')==0 and b.get('applied_right')==0)
+
     def detener_y_confirmar(self):
-        self.solicitar({'accion':'parar','origen':'enrolamiento'})
+        # No repetir STOP si el estado ROS vigente ya acredita reposo de la base.
+        if self._detenido_confirmado():
+            return
+        inicio=time.monotonic()
+        error=None
+        try:
+            self.solicitar({'accion':'parar','origen':'enrolamiento'})
+        except RuntimeError as exc:
+            # Un ACK perdido no anula el estado posterior de parada confirmada.
+            error=exc
         fin=time.monotonic()+.7
         with self.guard:
             while time.monotonic()<fin:
-                e=self.estado_control(); b=e.get('base')
-                if b and not b['armed'] and not b['applied_left'] and not b['applied_right']:
+                if self.control_t >= inicio and self._detenido_confirmado():
                     return
                 self.guard.wait(.05)
-        raise RuntimeError('No se confirmo base detenida; revisar enlace USB')
+        raise RuntimeError('No se confirmo parada en ROS/ESP; revisar /control/estado y USB'
+                           + (': '+str(error) if error else ''))
 
     def close(self):
         try: self.solicitar({'accion':'parar'},timeout=.2)

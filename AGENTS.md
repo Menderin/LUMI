@@ -117,3 +117,7 @@ Leer [rearme persistente](docs/trabajo/rearme-persistente-0101.md). Habilitar es
 ## Ensayo de seguimiento elevado — 2026-12-15
 
 Leer [ensayo con ruedas elevadas](docs/trabajo/ensayo-seguimiento-elevado.md). Usuario confirma movimiento manual correcto y autoriza ensayo IA con ruedas en el aire. `--ensayo-elevado` solo con perfil potencia permite ensayar tras calibrar a1,5m, sin falsificar validacion en suelo. Mantener identidad, distancia valida, ACK y watchdogs. Corregir giro solo mientras el objetivo siga visible; ausencia/ambiguedad detienen y requieren Reanudar. No agregar busqueda con rotaciones. App0.10.1 y firmware existentes se conservan.
+
+## Calibracion en enrolamiento — 2026-12-15
+
+Leer [calibracion y seguimiento 0.10.2](docs/trabajo/calibracion-enrolamiento.md). Usuario quieto a1,5m durante preparacion3s; mediana de20 cajas completas vinculada solo al aprobar galeria. Giro12s separado. Recalibrar es alternativa. Mantener nodo supervisor ROS y confirmacion de reposo; no exigir ACK duplicado si reposo vigente ya confirmado. App0.10.2 muestra bloqueos IA sin abrir mando. Ensayo fisico autorizado solo con ruedas elevadas; no equivale a validacion en suelo.

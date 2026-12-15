@@ -16,6 +16,7 @@ class DistanciaVisual:
         self.fin = None
         self.alturas = []
         self.referencia = None
+        self.origen = None
         self.previa = None
         self.historial = deque(maxlen=3)
         self.validada = False
@@ -31,16 +32,36 @@ class DistanciaVisual:
             raise ValueError('Primero aprobar galeria e identificar objetivo')
         self.reiniciar()
         self.galeria, self.geometria, self.fin = galeria, tuple(geometria), ahora+3
+        self.origen = 'calibracion_separada_1.5m'
         self.mensaje = 'Permanece erguido a 1,5 m durante 3 segundos'
 
-    def actualizar(self, caja, ancho, alto, ahora, galeria):
-        if self.galeria and (galeria != self.galeria or (ancho, alto) != self.geometria):
-            self.reiniciar()
+    def aprobar_enrolamiento(self, alturas, galeria, geometria):
+        """Referencia declarada a 1,5 m; solo muestras previas al giro."""
+        self.reiniciar()
+        self.alturas = list(alturas)
+        self.galeria, self.geometria = galeria, tuple(geometria)
+        self.origen = 'preparacion_enrolamiento_1.5m'
+        if len(self.alturas) < 20 or any(type(h) not in (int,float) or
+                not math.isfinite(h) or h <= 0 for h in self.alturas):
+            self.mensaje = 'Faltan 20 cajas completas antes del giro. Recalibrar quieto a 1,5 m'
+            return False
+        self.referencia = statistics.median(self.alturas)
+        self.mensaje = 'Referencia a 1,5 m tomada antes del giro; pendiente validacion en suelo'
+        return True
+
+    @staticmethod
+    def altura_usable(caja, ancho, alto):
         usable = (caja is not None and len(caja) == 4 and
                   all(type(v) in (int,float) and math.isfinite(v) for v in caja) and
                   caja[0] >= 5 and caja[1] >= 5 and caja[2] <= ancho-5 and caja[3] <= alto-5 and
                   caja[2] > caja[0] and caja[3] > caja[1])
-        h = caja[3]-caja[1] if usable else None
+        return caja[3]-caja[1] if usable else None
+
+    def actualizar(self, caja, ancho, alto, ahora, galeria):
+        if self.galeria and (galeria != self.galeria or (ancho, alto) != self.geometria):
+            self.reiniciar()
+        h = self.altura_usable(caja, ancho, alto)
+        usable = h is not None
         if self.fin is not None:
             if ahora < self.fin:
                 if usable:
@@ -109,4 +130,5 @@ class DistanciaVisual:
     def estado(self):
         return {**self.ultimo, 'calibracion_id':self.id, 'distancia_validada':self.validada,
                 'calibrando':self.fin is not None, 'muestras_calibracion':len(self.alturas),
-                'altura_referencia_px':self.referencia, 'mensaje':self.mensaje}
+                'altura_referencia_px':self.referencia, 'origen':self.origen,
+                'distancia_referencia_m':1.5, 'mensaje':self.mensaje}

@@ -44,7 +44,7 @@ final class RobotControls {
             if(transport.ready()&&!state.optString("modo").equals("manual")) action("/api/control/modo",body("modo","manual"));
         });
         status=new TextView(a);status.setTextColor(0xff183f35);status.setText("Control detenido");
-        status.setPadding(4,8,4,8);panel.addView(status);
+        status.setPadding(4,8,4,8);parent.addView(status);
         enable=button(panel,"Habilitar mando");
         enable.setOnClickListener(v->action("/api/control/habilitar",new JSONObject()));
         stick=new Stick(a);panel.addView(stick,new LinearLayout.LayoutParams(-1,dp(164)));
@@ -53,8 +53,8 @@ final class RobotControls {
         hold(button(rotations,"Eje ↷"),1,-1);
         Button stop=button(parent,"DETENER ROBOT");stop.setTextColor(0xffa51c30);
         stop.setOnClickListener(v->stop());
-        calibrate=button(parent,"Calibrar distancia · 1,5 m");
-        calibrate.setOnClickListener(v->{stop("calibracion");action("/api/calibracion-distancia",body("accion","iniciar"));});
+        calibrate=button(parent,"Recalibrar distancia · 1,5 m");
+        calibrate.setOnClickListener(v->{release();action("/api/calibracion-distancia",body("accion","iniciar"));});
         ui.post(tick);
     }
     private int dp(int x){return Math.round(x*activity.getResources().getDisplayMetrics().density);}
@@ -86,7 +86,8 @@ final class RobotControls {
         JSONObject d=root.optJSONObject("distancia");
         String distance=d==null?"":("\nDistancia: "+(d.optBoolean("distancia_m_valida")?String.format(java.util.Locale.US,"%.2f m",d.optDouble("distancia_m")):d.optString("motivo_distancia"))+
             (d.optBoolean("distancia_validada")?" · validada":" · sin validación física"));
-        status.setText(state.optString("modo","detenido")+" · "+armado+" · "+state.optString("motivo","Sin supervisor")+"\n"+applied+causa+distance+
+        status.setText(state.optString("modo","detenido")+" · "+armado+" · "+state.optString("intencion",state.optString("motivo","Control ROS no disponible"))+"\n"+applied+causa+distance+
+            (state.optBoolean("ensayo_elevado")?"\nENSAYO: ruedas elevadas":"")+
             (d!=null&&d.optBoolean("calibrando")?"\nCalibrando: permanece quieto a 1,5 m":""));
         if(touching&&(!ready||!state.optBoolean("habilitado")||!state.optString("rearme_id").equals(token))) release();
     }
@@ -107,6 +108,12 @@ final class RobotControls {
                     Thread.sleep(100);
                 }
                 if(c==null||!c.optString("vision_estado").equals("siguiendo"))throw new Exception("Esperando identidad vigente en ROS");
+                JSONObject root=transport.request("/api/estado",null);
+                JSONObject distance=root.optJSONObject("distancia");
+                if(distance==null||distance.isNull("altura_referencia_px"))
+                    throw new Exception("Sin referencia: enrola quieto a 1,5 m o pulsa Recalibrar");
+                if(c.optString("perfil").equals("potencia")&&!c.optBoolean("ensayo_elevado")&&!distance.optBoolean("distancia_validada"))
+                    throw new Exception("Para ruedas elevadas inicia el NUC con --ensayo-elevado; en suelo falta validar distancia");
                 JSONObject modo=body("modo","seguimiento");modo.put("id",UUID.randomUUID().toString());modo.put("sesion_control",c.getString("sesion_control"));
                 transport.request("/api/control/modo",modo);
                 JSONObject h=body("id",UUID.randomUUID().toString());h.put("sesion_control",c.getString("sesion_control"));

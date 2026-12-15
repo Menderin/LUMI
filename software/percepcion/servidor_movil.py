@@ -41,6 +41,8 @@ class BancoVision:
         self.ros_simulacion = getattr(args, "ros_simulacion", False)
         from software.control.distancia_visual import DistanciaVisual
         self.distancia = DistanciaVisual()
+        self.alturas_preparacion = []
+        self.geometria_preparacion = None
         self.reanudacion_manual = self.ros_simulacion or self.operativo
         self.publicador_ros = None
         self.sesion = SesionEnrolamiento(desde_video=True, recuperacion_simulada=not self.reanudacion_manual)
@@ -79,7 +81,7 @@ class BancoVision:
             fase = "seleccionado" if self.seleccion.caja is not None else "seleccionando"
         control = self.publicador_ros.estado_control() if self.operativo and self.publicador_ros else None
         return {**e, "estado":fase,"servidor":CONTRATO,"movimiento_habilitado":bool(control and control.get("movimiento_habilitado")),
-                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.1","frame_id":f"{self.prefijo}:{self.secuencia}",
+                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.2","frame_id":f"{self.prefijo}:{self.secuencia}",
                 "metodo":self.args.metodo,"umbral":self.args.umbral,"margen":self.args.margen,
                 "fps":round(self.fps,1),"procesamiento_ms":round(self.latencia_ms,1),
                 "error":self.error,"mensaje":self.error or e["mensaje"],
@@ -89,6 +91,8 @@ class BancoVision:
 
     def _limpiar(self):
         self.distancia.reiniciar()
+        self.alturas_preparacion = []
+        self.geometria_preparacion = None
         if self.video:
             self.video.cerrar()
             guardar_json(self.ruta_video.with_suffix(".captura.json"),self.registros)
@@ -141,6 +145,9 @@ class BancoVision:
                 raise ValueError(mensaje)
             if not self.sesion.accion("iniciar",ahora,personas=1):
                 raise ValueError(self.sesion.mensaje)
+            self.alturas_preparacion = []
+            self.geometria_preparacion = (self.ultimo[0].shape[1],self.ultimo[0].shape[0])
+            self.sesion.mensaje = "Quieto y erguido a 1,5 m durante 3 s; despues gira despacio durante 12 s"
             self.seleccionando = False
         elif accion == "cancelar":
             self._limpiar()
@@ -162,8 +169,13 @@ class BancoVision:
                     raise RuntimeError("No se pudo guardar galeria")
             for nombre, modelo in modelos.items():
                 guardar_representacion(modelo,destino/f"{nombre}.npz")
+            if self.geometria_preparacion is not None:
+                self.distancia.aprobar_enrolamiento(self.alturas_preparacion,
+                    f"{self.prefijo}:galeria-{r.intentos}",self.geometria_preparacion)
+                guardar_json(self.carpeta/"calibracion-distancia.json",self.distancia.estado())
             guardar_json(destino/"galeria.json",{
                 "aprobada":True,"sesion":self.carpeta.name,"intento":r.intentos,
+                "calibracion_distancia":self.distancia.estado(),
                 "imagenes":[f"{i:02}.png" for i in range(1,len(r.muestras)+1)],
                 "metodos":list(modelos),"duracion_captura_s":12,
                 "origen_recortes":self.extraccion.get("seleccion",[]),
@@ -225,8 +237,20 @@ class BancoVision:
             distancias = [self.identificador.distancia(recortar(frame,caja)) for caja in cajas]
             candidato,motivo = resolver(distancias,self.args.umbral,self.args.margen)
         self.objetivo_valido = candidato is not None
+        # La persona permanece a 1,5 m durante la cuenta atras; no medir el giro.
+        if r.estado == "preparando" and self.sesion.cuenta_hasta is not None and ahora < self.sesion.cuenta_hasta:
+            geometria = (frame.shape[1],frame.shape[0])
+            if geometria != self.geometria_preparacion:
+                self.alturas_preparacion = []
+                self.geometria_preparacion = geometria
+            h = self.distancia.altura_usable(cajas[self.indice] if self.indice is not None else None,*geometria)
+            if h is not None:
+                self.alturas_preparacion.append(h)
+        estado_anterior = r.estado
         siguiendo = self.sesion.actualizar(ahora,personas=1 if self.indice is not None else 0,
                                           objetivo=self.objetivo_valido)
+        if estado_anterior == "preparando" and r.estado == "enrolando":
+            self.sesion.mensaje = "Ahora gira despacio durante 12 segundos"
         if self.reanudacion_manual and r.estado == "perdido":
             n = self.sesion.coincidencias_reencuentro + 1 if self.objetivo_valido else 0
             self.sesion.coincidencias_reencuentro = min(3,n)

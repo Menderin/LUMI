@@ -112,7 +112,7 @@ public class VisionActivity extends Activity {
         });
         enrollment=new LinearLayout(this); enrollment.setOrientation(1);
         menu.addView(enrollment); enrollment.setVisibility(View.GONE);
-        label(enrollment,"1. Toca un recuadro\n2. Captura el giro\n3. Revisa y confirma",14,0xff183f35);
+        label(enrollment,"1. Toca tu recuadro a 1,5 m\n2. Quieto los primeros 3 s\n3. Gira 12 s; revisa y confirma",14,0xff183f35);
         button(enrollment,"Seleccionar por número").setOnClickListener(v->choosePerson());
         capture=button(enrollment,"Comenzar captura"); capture.setOnClickListener(v->action("capturar"));
         review=button(enrollment,"Ver recortes"); review.setOnClickListener(v->toggleReview());
