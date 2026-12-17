@@ -58,12 +58,11 @@ class BancoVision:
         self.publicador_ros = None
         self.sesion = SesionEnrolamiento(desde_video=True, recuperacion_simulada=not self.reanudacion_manual)
         if self.usa_aruco:
-            self.sesion.duracion = 24
+            self.sesion.duracion = 36
             self.sesion.minimo = 36
             self.sesion.maximo = 240
         self.sesion.mensaje = "Pulsa Enrolar para seleccionar una persona"
         self.seleccion = SeleccionPersona()
-        self.requiere_reasociar = False
         self.seleccionando = False
         self.indice = None
         self.identificador = None
@@ -108,7 +107,6 @@ class BancoVision:
 
     def _limpiar(self):
         self.distancia.reiniciar()
-        self.requiere_reasociar = False
         if self.video_anotado is not None:
             self.video_anotado.cerrar()
             self.video_anotado = None
@@ -161,6 +159,8 @@ class BancoVision:
             self.seleccionando = True
             self.sesion.mensaje = "Toca el recuadro de la persona que quieres enrolar"
         elif accion == "capturar":
+            if self.usa_aruco and (self.ultimo is None or len(self.ultimo[1]) != 1):
+                raise ValueError("Para enrolar debe estar solo el objetivo frente a la camara")
             if not self.seleccionando or self.seleccion.caja is None or self.ultimo is None:
                 raise ValueError("Selecciona primero a una persona")
             self.indice,mensaje = self.seleccion.actualizar(self.ultimo[1])
@@ -170,7 +170,7 @@ class BancoVision:
                 raise ValueError(self.sesion.mensaje)
             self.alturas_preparacion = []
             self.geometria_preparacion = (self.ultimo[0].shape[1],self.ultimo[0].shape[0])
-            self.sesion.mensaje = ("Preparate: gira en centro, izquierda y derecha, 8 segundos por zona"
+            self.sesion.mensaje = ("Preparate: gira en centro, izquierda y derecha, 10 segundos por zona y 3 segundos para trasladarte"
                                    if self.usa_aruco else
                                    "Quieto y erguido a 1,5 m durante 3 s; despues gira despacio durante 12 s")
             self.seleccionando = False
@@ -254,30 +254,20 @@ class BancoVision:
                 evento.set()
         r = self.sesion.registro
         if self.seleccion.caja is not None and r.estado in ("espera","fallo","preparando","enrolando"):
-            anterior = self.seleccion.caja
-            self.indice,mensaje = self.seleccion.actualizar(cajas)
-            if self.requiere_reasociar:
-                self.indice = None
-            if self.indice is None and self.usa_aruco and r.estado in ("preparando","enrolando"):
-                self.requiere_reasociar = True
-                # Conservar identidad seleccionada durante un hueco. Recuperar solo
-                # mediante el mismo ID asociado a una caja inequivoca.
-                self.seleccion.caja = anterior
-                corners,ids,_ = self.distancia.detector.detectMarkers(frame)
-                indices=[] if ids is None else np.flatnonzero(ids.reshape(-1)==self.args.aruco_id).tolist()
-                if len(indices)==1:
-                    centro=corners[indices[0]].reshape(4,2).mean(axis=0)
-                    opciones=[i for i,(x,y,d,b) in enumerate(cajas) if x<=centro[0]<=d and y<=centro[1]<=b]
-                    if len(opciones)==1:
-                        self.requiere_reasociar = False
-                        self.indice=opciones[0]
-                        self.seleccion.caja=tuple(cajas[self.indice])
-            if self.indice is None and not (self.usa_aruco and r.estado in ("preparando","enrolando")):
-                if r.estado in ("preparando","enrolando"):
-                    self.sesion.fallar(mensaje)
-                    self._limpiar()
-                self.sesion.mensaje = mensaje
-                self.seleccionando = True
+            if self.usa_aruco and r.estado in ("preparando","enrolando"):
+                # Contrato de captura: el operador mantiene solo al objetivo en escena.
+                # La espalda puede ocultar el ID y cambiar la forma de la caja.
+                self.indice = 0 if len(cajas) == 1 else None
+                if self.indice is not None:
+                    self.seleccion.caja = tuple(cajas[0])
+            else:
+                self.indice,mensaje = self.seleccion.actualizar(cajas)
+                if self.indice is None:
+                    if r.estado in ("preparando","enrolando"):
+                        self.sesion.fallar(mensaje)
+                        self._limpiar()
+                    self.sesion.mensaje = mensaje
+                    self.seleccionando = True
         distancias = []
         candidato = None
         motivo = "sin_galeria"
@@ -310,18 +300,29 @@ class BancoVision:
                                    else f"Buscando objetivo... coincidencias {n}/3")
         if r.estado == "enrolando":
             if self.usa_aruco:
-                etapa = min(2, int((ahora-r._inicio)//8))
-                zona = ("CENTRO", "IZQUIERDA", "DERECHA")[etapa]
-                self.sesion.mensaje = "Gira despacio en "+zona+"; desplazate suavemente sin salir del encuadre"
+                from .captura_enrolamiento import fase_captura
+                etapa,mensaje,restante = fase_captura(ahora-r._inicio)
+                self.sesion.mensaje = mensaje+f" ({restante:.0f} s)"
+                if len(cajas) != 1:
+                    self.sesion.mensaje += (" · Sin persona visible, grabando sin muestras" if not cajas
+                                            else " · Varias personas, grabando sin muestras")
             if self.video is None:
                 self.ruta_video = self.carpeta/f"enrolamiento-{r.intentos}.avi"
                 self.video = Video(self.ruta_video,self.args.fps_proceso,frame)
                 self.registros = []
             self.video.escribir(frame)
             from .captura_enrolamiento import revisar_frame
+            traslado = self.usa_aruco and etapa == -1
             anotado,valido,motivo_captura,poligonos=revisar_frame(frame,
-                cajas[self.indice] if self.indice is not None else None,
+                cajas[self.indice] if self.indice is not None and not traslado else None,
                 getattr(self.args,"perfil_histograma","clasico")=="ropa")
+            if self.usa_aruco and len(cajas) != 1:
+                valido=False
+                motivo_captura='sin_persona' if not cajas else 'varias_personas'
+            if traslado:
+                valido=False
+                motivo_captura='transicion'
+                cv2.putText(anotado,self.sesion.mensaje,(6,35),0,.5,(0,200,255),1)
             if self.video_anotado is None:
                 self.video_anotado=Video(self.ruta_video.with_name(self.ruta_video.stem+"-revision.avi"),self.args.fps_proceso,anotado)
             self.video_anotado.escribir(anotado)

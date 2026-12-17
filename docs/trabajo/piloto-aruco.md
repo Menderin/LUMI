@@ -155,3 +155,15 @@ Se guardan enrolamiento-N.avi original, enrolamiento-N-revision.avi anotado con 
 La galería se muestra en páginas de24 recortes con Siguiente página. Confirmar se habilita al haber llegado a la última página. El histograma clásico y el perfil ropa admiten hasta240 muestras en este banco. Los experimentos PCA/re-ID mantienen sus límites. La configuración, las representaciones y los originales quedan guardados para comparación posterior.
 
 Publicar los cambios, actualizar NUC e instalar APK0.10.10. Mismo comando con --perfil-histograma ropa. Hacer nuevo enrolamiento. Pruebas locales:23correctas, incluida captura completa con pérdidas intermedias, recuperación de selección, grabación original/anotada, selección por zona, paginación de galería y aprobación de más de36 recortes. APK compilado y verificado. Interacción de páginas y cámara real pendiente de prueba en el móvil/NUC.
+## Ajuste de tiempos con traslados
+
+Por petición del operador, el enrolamiento ArUco se organiza en10s centro,3s traslado a izquierda,10s izquierda,3s traslado a derecha y10s derecha. Total36s de vídeo después de la preparación. Se conserva la grabación continua durante los dos traslados, se anotan como zona=-1 y motivo=transicion, y se excluyen de la galería aunque exista una detección correcta. La app muestra la instrucción y cuenta restante de la fase mediante el mensaje del NUC.
+
+Mínimo12 muestras válidas por zona, tope80 por zona y240 total. Las pérdidas siguen sin reiniciar el intento. APK0.10.10 compatible, cambio en NUC y mismo comando. Actualizar y reiniciar cuando termine la prueba en curso. Catorce pruebas correctas, incluidas fronteras de cada fase y una captura completa que comprueba que ningún recorte seleccionado procede de los traslados.
+## Enrolamiento con una sola persona
+
+Se sustituye la exigencia de recuperar por ID durante la captura. Para iniciar enrolamiento ArUco debe detectarse exactamente una persona. Durante preparación y captura se acepta esa única caja aunque cambie de forma o el marcador desaparezca al mostrar la espalda. Con cero o varias cajas se conserva el vídeo, se invalidan las muestras y se espera hasta volver a una sola detección. El operador mantiene solo al objetivo durante toda la grabación; si alguien sustituye al objetivo, este modo no puede demostrar identidad antes de construir la galería. Revisar todos los recortes al confirmar.
+
+Esta regla solo afecta al enrolamiento. El seguimiento operativo conserva histograma, marcador para distancia, asociación y cortes establecidos. Mantiene10s por zona y3s por traslado. APK0.10.10 y mismo comando, actualizar NUC tras publicar.
+
+Veinticuatro pruebas correctas. La captura completa de regresión pierde detecciones, recupera una sola persona sin marcador visible, descarta fotogramas con varias personas y finaliza una galería válida. Falta comprobar el caso con el giro real del participante.

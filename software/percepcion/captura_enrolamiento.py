@@ -4,6 +4,17 @@ import numpy as np
 from .histograma_ropa import HistogramaRopa
 
 
+def fase_captura(segundos):
+    # Los huecos se conservan en vídeo y no producen muestras de identidad.
+    for inicio,fin,zona,nombre in ((0,10,0,'CENTRO'),(10,13,-1,'IZQUIERDA'),
+                                  (13,23,1,'IZQUIERDA'),(23,26,-1,'DERECHA'),
+                                  (26,36,2,'DERECHA')):
+        if inicio <= segundos < fin:
+            mensaje=('TRASLADO a ' if zona == -1 else 'Gira despacio en ')+nombre
+            return zona,mensaje,fin-segundos
+    return -1,'Captura finalizada',0
+
+
 def revisar_frame(frame, caja, ropa):
     imagen=frame.copy()
     poligonos=[]
