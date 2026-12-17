@@ -24,6 +24,14 @@ final class RobotControls {
     private final ExecutorService stops=Executors.newSingleThreadExecutor();
     private volatile JSONObject state=new JSONObject();
     private volatile boolean inFlight=false, closed=false;
+    private JSONObject ultimoEstado=new JSONObject();
+    private long estadoRecibido, ultimoIntento;
+    private volatile long generacionSeguimiento;
+    private volatile boolean recuperacionAutomatica;
+    private String sesionAutomatica="", calibracionAutomatica="";
+
+    void cancelarRecuperacion(){recuperacionAutomatica=false;generacionSeguimiento++;}
+    boolean requiereEstadoRapido(){return manualOpen||recuperacionAutomatica||iniciandoSeguimiento;}
     private boolean foreground=true, touching=false;
     private volatile boolean manualOpen=false;
     private String gesture,token,session;
@@ -41,6 +49,7 @@ final class RobotControls {
             boolean show=panel.getVisibility()!=View.VISIBLE;
             panel.setVisibility(show?View.VISIBLE:View.GONE);manualOpen=show;
             if(!show){release();return;}
+            cancelarRecuperacion();
             if(transport.ready()&&!state.optString("modo").equals("manual")) action("/api/control/modo",body("modo","manual"));
         });
         status=new TextView(a);status.setTextColor(0xfff0faf6);status.setText("Control detenido");
@@ -54,7 +63,7 @@ final class RobotControls {
         Button stop=button(parent,"DETENER ROBOT");stop.setTextColor(0xffa51c30);
         stop.setOnClickListener(v->stop());
         calibrate=button(parent,"Recalibrar distancia · 1,5 m");
-        calibrate.setOnClickListener(v->{release();action("/api/calibracion-distancia",body("accion","iniciar"));});
+        calibrate.setOnClickListener(v->{cancelarRecuperacion();release();action("/api/calibracion-distancia",body("accion","iniciar"));});
         ui.post(tick);
     }
     private int dp(int x){return Math.round(x*activity.getResources().getDisplayMetrics().density);}
@@ -71,6 +80,7 @@ final class RobotControls {
         b.put("sesion_control",state.optString("sesion_control"));return b;
     }
     void update(JSONObject root){
+        ultimoEstado=root;estadoRecibido=SystemClock.elapsedRealtime();
         JSONObject next=root.optJSONObject("control");
         state=next!=null?next:new JSONObject();
         boolean ready=transport.ready()&&state.optBoolean("disponible");
@@ -81,6 +91,10 @@ final class RobotControls {
         calibrate.setVisibility(aruco?View.GONE:View.VISIBLE);
         calibrate.setEnabled(ready && d!=null && !d.optBoolean("calibrando") &&
             (fase.equals("listo") || fase.equals("perdido") || fase.equals("siguiendo")));
+        if(recuperacionAutomatica && (!sesionAutomatica.equals(state.optString("sesion_control")) ||
+            d==null || !calibracionAutomatica.equals(d.optString("calibracion_id")) ||
+            "manual".equals(state.optString("modo")) ||
+            !("siguiendo".equals(fase)||"perdido".equals(fase))))cancelarRecuperacion();
         JSONObject b=state.optJSONObject("base");
         String applied=b==null?"Sin estado de la ESP":("ROS: "+state.optInt("izquierda")+" / "+state.optInt("derecha")+
             "\nESP: "+b.optInt("applied_left")+" / "+b.optInt("applied_right")+
@@ -92,12 +106,12 @@ final class RobotControls {
         String marker=aruco?"\nArUco ID "+d.optInt("marker_id")+" · "+d.optString("motivo_distancia")+"\nReferencia: lente–tarjeta":"";
         String distance=d==null?"":("\nDistancia: "+(d.optBoolean("distancia_m_valida")?String.format(java.util.Locale.US,"%.2f m",d.optDouble("distancia_m")):(d.isNull("altura_referencia_px")?d.optString("mensaje"):d.optString("motivo_distancia")))+
             (d.optBoolean("distancia_validada")?" · validada":" · sin validación física"));
-        status.setText(state.optString("modo","detenido")+" · "+armado+" · "+state.optString("intencion",state.optString("motivo","Control ROS no disponible"))+"\n"+applied+causa+distance+marker+
+        status.setText(state.optString("modo","detenido")+" · "+armado+" · "+state.optString("intencion",state.optString("motivo","Control ROS no disponible"))+"\n"+applied+causa+distance+marker+(recuperacionAutomatica?"\nRecuperacion automatica activa":"")+
             (state.optBoolean("ensayo_elevado")?"\nENSAYO: ruedas elevadas":"")+
             (d!=null&&d.optBoolean("calibrando")?"\nCalibrando: permanece quieto a 1,5 m":""));
         if(touching&&(!ready||!state.optBoolean("habilitado")||!state.optString("rearme_id").equals(token))) release();
     }
-    private boolean iniciandoSeguimiento;
+    private volatile boolean iniciandoSeguimiento;
     boolean controlVisible(){return manualOpen;}
     boolean puedeRearmarSeguimiento(){return state.optBoolean("disponible")&&!state.optBoolean("habilitado");}
     void follow(String accion){
@@ -107,6 +121,7 @@ final class RobotControls {
             return;
         }
         iniciandoSeguimiento=true;
+        final long generacion=generacionSeguimiento;
         release();
         actions.execute(()->{
             try{
@@ -127,9 +142,23 @@ final class RobotControls {
                 if(c.optString("perfil").equals("potencia")&&!c.optBoolean("ensayo_elevado")&&!distance.optBoolean("distancia_validada"))
                     throw new Exception("Para ruedas elevadas inicia el NUC con --ensayo-elevado; en suelo falta validar distancia");
                 JSONObject modo=body("modo","seguimiento");modo.put("id",UUID.randomUUID().toString());modo.put("sesion_control",c.getString("sesion_control"));
+                if(generacion!=generacionSeguimiento)return;
                 transport.request("/api/control/modo",modo);
                 JSONObject h=body("id",UUID.randomUUID().toString());h.put("sesion_control",c.getString("sesion_control"));
-                transport.request("/api/control/habilitar",h);
+                if(generacion!=generacionSeguimiento)return;
+                // Habilitar y STOP comparten orden FIFO. STOP invalida la generacion primero.
+                stops.submit(()->{
+                    if(generacion==generacionSeguimiento)transport.request("/api/control/habilitar",h);
+                    return null;
+                }).get();
+                final String sesion=c.getString("sesion_control");
+                final String calibracion=distance.optString("calibracion_id");
+                final boolean usaAruco="aruco".equals(distance.optString("fuente_distancia"));
+                ui.post(()->{
+                    if(generacion!=generacionSeguimiento){stop("boton_detener");return;}
+                    recuperacionAutomatica=usaAruco;
+                    sesionAutomatica=sesion;calibracionAutomatica=calibracion;
+                });
             }catch(Exception e){ui.post(()->{stop("error_seguimiento");Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show();});}
             finally{ui.post(()->iniciandoSeguimiento=false);}
         });
@@ -156,13 +185,31 @@ final class RobotControls {
     }
     void stop(){stop("boton_detener");}
     void stop(String origen){
+        cancelarRecuperacion();
         if(closed)return;
         release();
         if(!transport.ready())return;
         JSONObject o=new JSONObject();try{envelope(o);o.put("origen",origen);}catch(JSONException ignored){}
         stops.execute(()->{try{transport.request("/api/control/parar",o);}catch(Exception ignored){}});
     }
+    private void intentarRecuperacion(){
+        if(!recuperacionAutomatica||iniciandoSeguimiento||!foreground)return;
+        long ahora=SystemClock.elapsedRealtime();
+        if(ahora-estadoRecibido>=350||ahora-ultimoIntento<100||!transport.ready()||!transport.videoFresh())return;
+        JSONObject d=ultimoEstado.optJSONObject("distancia");
+        String motivo=state.optString("motivo");
+        boolean perdidaVisual="objetivo_perdido_o_ambiguo".equals(motivo)||"objetivo_perdido".equals(motivo);
+        if(!perdidaVisual||!"perdido".equals(state.optString("modo"))||state.optBoolean("habilitado")||
+           !"perdido".equals(ultimoEstado.optString("estado"))||ultimoEstado.optInt("coincidencias_reencuentro")<3||
+           d==null||!d.optBoolean("distancia_m_valida"))return;
+        double distancia=d.optDouble("distancia_m"),instantanea=d.optDouble("distancia_instantanea_m");
+        if(!Double.isFinite(distancia)||!Double.isFinite(instantanea)||
+           Math.min(distancia,instantanea)<=1.2||Math.max(distancia,instantanea)>2.2)return;
+        ultimoIntento=ahora;
+        follow("reanudar");
+    }
     private final Runnable tick=new Runnable(){public void run(){
+        intentarRecuperacion();
         if(foreground&&touching){
             if(!transport.ready()){stop("conexion_no_disponible");}
             else if(!transport.videoFresh()){stop("video_no_reciente");}

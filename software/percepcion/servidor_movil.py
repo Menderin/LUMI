@@ -57,6 +57,8 @@ class BancoVision:
         self.reanudacion_manual = self.ros_simulacion or self.operativo
         self.publicador_ros = None
         self.sesion = SesionEnrolamiento(desde_video=True, recuperacion_simulada=not self.reanudacion_manual)
+        if self.usa_aruco:
+            self.sesion.duracion = 36
         self.sesion.mensaje = "Pulsa Enrolar para seleccionar una persona"
         self.seleccion = SeleccionPersona()
         self.seleccionando = False
@@ -92,7 +94,7 @@ class BancoVision:
             fase = "seleccionado" if self.seleccion.caja is not None else "seleccionando"
         control = self.publicador_ros.estado_control() if self.operativo and self.publicador_ros else None
         return {**e, "estado":fase,"servidor":CONTRATO,"movimiento_habilitado":bool(control and control.get("movimiento_habilitado")),
-                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.6","frame_id":f"{self.prefijo}:{self.secuencia}",
+                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.8","frame_id":f"{self.prefijo}:{self.secuencia}",
                 "metodo":self.args.metodo,"umbral":self.args.umbral,"margen":self.args.margen,
                 "fps":round(self.fps,1),"procesamiento_ms":round(self.latencia_ms,1),
                 "error":self.error,"mensaje":self.error or (self.distancia.mensaje if self.distancia.fin is not None else e["mensaje"]),
@@ -160,7 +162,9 @@ class BancoVision:
                 raise ValueError(self.sesion.mensaje)
             self.alturas_preparacion = []
             self.geometria_preparacion = (self.ultimo[0].shape[1],self.ultimo[0].shape[0])
-            self.sesion.mensaje = "Quieto y erguido a 1,5 m durante 3 s; despues gira despacio durante 12 s"
+            self.sesion.mensaje = ("Preparate: gira en centro, izquierda y derecha, 12 segundos por zona"
+                                   if self.usa_aruco else
+                                   "Quieto y erguido a 1,5 m durante 3 s; despues gira despacio durante 12 s")
             self.seleccionando = False
         elif accion == "cancelar":
             self._limpiar()
@@ -190,7 +194,7 @@ class BancoVision:
                 "aprobada":True,"sesion":self.carpeta.name,"intento":r.intentos,
                 "calibracion_distancia":self.distancia.estado(),
                 "imagenes":[f"{i:02}.png" for i in range(1,len(r.muestras)+1)],
-                "metodos":list(modelos),"duracion_captura_s":12,
+                "metodos":list(modelos),"duracion_captura_s":self.sesion.duracion,
                 "origen_recortes":self.extraccion.get("seleccion",[]),
                 "seleccion":"toque Android + asociacion IoU + revision humana",
                 "representaciones":{n:getattr(m,"metadata",{}) for n,m in modelos.items()}})
@@ -272,6 +276,10 @@ class BancoVision:
             self.sesion.mensaje = ("Objetivo recuperado. Pulsa Reanudar seguimiento visual" if n >= 3
                                    else f"Buscando objetivo... coincidencias {n}/3")
         if r.estado == "enrolando":
+            if self.usa_aruco:
+                etapa = min(2, int((ahora-r._inicio)//12))
+                zona = ("CENTRO", "IZQUIERDA", "DERECHA")[etapa]
+                self.sesion.mensaje = "Gira despacio en "+zona+"; desplazate suavemente sin salir del encuadre"
             if self.video is None:
                 self.ruta_video = self.carpeta/f"enrolamiento-{r.intentos}.avi"
                 self.video = Video(self.ruta_video,self.args.fps_proceso,frame)
@@ -281,14 +289,20 @@ class BancoVision:
             self.registros.append({"frame":len(self.registros),"tiempo_s":ahora,
                 "cajas":[cajas[self.indice]] if self.indice is not None else [],
                 "cajas_escena":cajas,"indice_seleccionado":self.indice,
-                "ancho":frame.shape[1],"alto":frame.shape[0]})
+                "ancho":frame.shape[1],"alto":frame.shape[0],
+                "zona_enrolamiento":etapa if self.usa_aruco else 0})
         elif self.video is not None:
             self.video.cerrar()
             self.video = None
             guardar_json(self.ruta_video.with_suffix(".captura.json"),self.registros)
             if r.estado == "procesando":
-                muestras,self.extraccion = extraer(self.ruta_video,self.registros)
-                self.sesion.completar_video(muestras)
+                try:
+                    muestras,self.extraccion = extraer(self.ruta_video,self.registros,grupos=3 if self.usa_aruco else 1)
+                except ValueError as error:
+                    self.sesion.fallar(str(error))
+                    muestras = []
+                if r.estado != "fallo":
+                    self.sesion.completar_video(muestras)
                 guardar_json(self.ruta_video.with_suffix(".extraccion.json"),self.extraccion)
                 if r.estado == "revision":
                     hoja = np.zeros((448,384,3),np.uint8)

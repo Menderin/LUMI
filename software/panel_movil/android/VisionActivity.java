@@ -127,7 +127,7 @@ public class VisionActivity extends Activity {
         });
         enrollment=new LinearLayout(this); enrollment.setOrientation(1);
         menu.addView(enrollment); enrollment.setVisibility(View.GONE);
-        label(enrollment,"1. Toca tu recuadro a 1,5 m\n2. Quieto los primeros 3 s\n3. Gira 12 s; revisa y confirma",14,0xff183f35);
+        label(enrollment,"1. Selecciona tu recuadro\n2. Sigue la cuenta de preparacion\n3. Sigue las zonas; revisa y confirma",14,0xff183f35);
         button(enrollment,"Seleccionar por número").setOnClickListener(v->choosePerson());
         capture=button(enrollment,"Comenzar captura"); capture.setOnClickListener(v->action("capturar"));
         review=button(enrollment,"Ver recortes"); review.setOnClickListener(v->toggleReview());
@@ -283,7 +283,7 @@ public class VisionActivity extends Activity {
                     JSONObject message=new JSONObject();message.put("estado",state);
                     message.put("_formato_video","WebRTC VP8");
                     deliver(new VideoUpdate(generation,SystemClock.elapsedRealtime()-start,message,null,null));
-                    Thread.sleep(robotControls!=null&&robotControls.controlVisible()?100:500);continue;
+                    Thread.sleep(robotControls!=null&&robotControls.requiereEstadoRapido()?100:500);continue;
                 }
                 // Imagen y recuadros del mismo instante para seleccionar sin desfase.
                 JSONObject frame;
@@ -328,8 +328,8 @@ public class VisionActivity extends Activity {
             state.optString("metodo"),state.optDouble("fps"),state.optDouble("procesamiento_ms"),
             displayStats.fps(SystemClock.elapsedRealtime()),frameLoadMs));
         int segundos=(int)Math.ceil(state.optDouble("segundos_restantes"));
-        notice.setText(phase.equals("preparando")?"Quieto a 1,5 m, con cabeza y pies visibles · "+segundos+" s":
-            phase.equals("enrolando")?"Gira despacio · "+segundos+" s restantes":
+        notice.setText(phase.equals("preparando")?state.optString("mensaje")+" · "+segundos+" s":
+            phase.equals("enrolando")?state.optString("mensaje")+" · "+segundos+" s restantes":
             phase.equals("revision")?"Revisa identidad y vistas en TODOS los recortes antes de confirmar.":
             phase.equals("seleccionando")?"Toca el recuadro de la persona que quieres enrolar.":"");
         if(!phase.equals("revision")){reviewSeen=false;if(reviewMode){reviewMode=false;review.setText("Ver recortes");}}
@@ -381,6 +381,7 @@ public class VisionActivity extends Activity {
         }).setNegativeButton("Cancelar",null).show();
     }
     private void action(String name){
+        if(robotControls!=null)robotControls.cancelarRecuperacion();
         try{JSONObject body=new JSONObject();body.put("accion",name);send("/api/enrolamiento",body);}
         catch(JSONException error){notice.setText(error.getMessage());}
     }

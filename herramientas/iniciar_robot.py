@@ -132,7 +132,10 @@ def main():
             procesos.append(subprocess.Popen([sys.executable,'-u','-m']+cmd,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,start_new_session=(os.name!='nt')))
         print(f'Perfil {args.perfil}. Arranque detenido. Registros: {ruta}',flush=True)
         print('App: http://10.42.0.1:8080. Ctrl+C detiene toda la cadena.',flush=True)
-        if args.ensayo_elevado:print('ENSAYO ELEVADO: solo ruedas en el aire. Calibrar a 1,5 m antes de iniciar seguimiento.',flush=True)
+        if args.ensayo_elevado:
+            referencia = ('ArUco: se utiliza la calibracion optica guardada.' if args.calibracion_aruco
+                          else 'Calibrar altura corporal a 1,5 m antes de iniciar seguimiento.')
+            print('ENSAYO ELEVADO: solo ruedas en el aire. '+referencia,flush=True)
         while True:
             for proceso,nombre in zip(procesos,('supervisor','usb','vision')):
                 if proceso.poll() is not None:

@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 
 
-def extraer(ruta, registros, maximo=24):
+def extraer(ruta, registros, maximo=24, *, grupos=1):
     validos = []
     motivos = {"sin_persona": 0, "varias_personas": 0, "borde": 0}
     for registro in registros:
@@ -18,8 +18,14 @@ def extraer(ruta, registros, maximo=24):
                 motivos["borde"] += 1
             else:
                 validos.append(registro)
-    seleccionados = [validos[i] for i in np.linspace(
-        0, len(validos)-1, min(maximo, len(validos)), dtype=int)] if validos else []
+    seleccionados = []
+    for grupo in range(grupos):
+        candidatos = validos if grupos == 1 else [r for r in validos if r.get("zona_enrolamiento") == grupo]
+        if grupos > 1 and len(candidatos) < maximo // grupos:
+            raise ValueError("Faltan recortes completos en zona "+str(grupo+1)+"; repetir enrolamiento")
+        cantidad = min(maximo // grupos, len(candidatos))
+        if cantidad:
+            seleccionados.extend(candidatos[i] for i in np.linspace(0,len(candidatos)-1,cantidad,dtype=int))
     elegidos = {r["frame"]: r for r in seleccionados}
     muestras, origenes = [], []
     captura = cv2.VideoCapture(str(ruta))

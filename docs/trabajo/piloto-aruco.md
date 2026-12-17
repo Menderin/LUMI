@@ -122,3 +122,16 @@ Verificaciones observadas:43 pruebas correctas, incluida curva monotónica por t
 ## Corrección de arranque por ruta ArUco
 
 El parámetro calibracion_aruco usa Path. Se convierte a texto al escribir ejecucion.json del launcher y configuracion.json del hilo de cámara. Antes provocaba TypeError PosixPath is not JSON serializable. Trece pruebas correctas de cierre, gateway y ArUco, con regresiones para ambos guardados de configuración. Publicar, actualizar el NUC y repetir el mismo comando. APK0.10.6.
+
+## Avisos de calibración en modo ArUco
+
+El arranque distingue la calibración óptica guardada de la calibración corporal a1,5m. La app0.10.7 muestra la preparación indicada por el proveedor y evita la instrucción corporal fija durante el enrolamiento ArUco. La óptica ya calibrada se reutiliza mientras se conserve su configuración. Trece pruebas de arranque, servidor y proveedor correctas. El APK0.10.6 es compatible con el seguimiento, la actualización0.10.7 corrige los textos.
+## Enrolamiento multizona y recuperación en app0.10.8
+
+Solicitud del operador: cubrir laterales y automatizar la reanudación después de pérdida visual. En modo ArUco la captura dura36s después de3s de preparación. Tramos guiados de12s en centro, izquierda y derecha. Desplazarse suavemente y girar sin salir del encuadre ni superponerse con otra persona. Se conservan24recortes, ocho por tramo. Si una zona carece de ocho cajas completas, falla el intento con mensaje y se puede repetir. El servidor continúa abierto. Una mayor diversidad puede mejorar el histograma, su resultado debe verificarse con tomas independientes. Enrolar de nuevo para obtener la galería multizona.
+
+Al iniciar seguimiento en la app0.10.8 queda activa la recuperación automática para ArUco. Se consulta estado cada100ms y el temporizador comprueba condiciones a ese ritmo. Solo se solicita reanudar si el controlador está perdido por identidad, hay tres coincidencias consecutivas y una medida vigente dentro de1,2–2,2m, con vídeo reciente y misma sesión/calibración. La acción HTTP queda en una sola operación en vuelo. La recuperación reanuda movimiento sin otra pulsación del operador.
+
+DETENER, cambio a manual, nuevo enrolamiento, recalibración, segundo plano y error de conexión cancelan la recuperación. También se cancela por cambio de sesión/calibración. Después se requiere volver a iniciar seguimiento expresamente. Habilitar y STOP comparten orden FIFO y una generación de cancelación para descartar habilitaciones pendientes. Ante fallo HTTP durante reanudación se solicita parada y se requiere nueva intervención manual. No se añaden giros de búsqueda mientras falta identidad o marcador.
+
+Mismo comando de arranque ArUco y APK0.10.8. Pruebas locales:26 correctas, incluidas extracción por zona y rechazo de cobertura incompleta, más regresiones del gateway y seguimiento. APK compilado. La recuperación debe verificarse en Android/NUC real con ruedas elevadas, incluyendo oclusión, retorno, STOP y segundo plano. La compilación no acredita ese comportamiento físico.
