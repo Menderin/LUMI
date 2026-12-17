@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 import socket
 import subprocess
@@ -7,7 +8,7 @@ import tempfile
 import threading
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -26,6 +27,27 @@ vision_main=vision.main
 
 
 class CierreTests(unittest.TestCase):
+    def test_arranque_serializa_ruta_aruco_antes_de_lanzar_nodos(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/'datos/procesados').mkdir(parents=True)
+            cal=root/'calibracion.json'
+            argv=['lumi','--perfil','simulacion','--sin-preparar-red',
+                  '--sin-webrtc','--calibracion-aruco',str(cal)]
+            with patch.object(inicio,'ROOT',root), \
+                 patch.object(sys,'argv',argv), \
+                 patch.object(inicio.importlib.util,'find_spec',return_value=object()), \
+                 patch.object(inicio,'comprobar_puerto'), \
+                 patch.object(inicio,'preparar_red',return_value={}), \
+                 patch.object(inicio.subprocess,'run',return_value=Mock(stdout='commit')), \
+                 patch.object(inicio.subprocess,'Popen',side_effect=KeyboardInterrupt) as proceso, \
+                 patch.object(inicio,'cerrar_procesos'):
+                inicio.main()
+            ficha=list((root/'datos/procesados').glob('robot-*/ejecucion.json'))
+            self.assertEqual(len(ficha),1)
+            self.assertEqual(json.loads(ficha[0].read_text())['calibracion_aruco'],str(cal))
+            proceso.assert_called_once()
+
     def test_no_confunde_servicio_ajeno(self):
         self.assertIsNone(detener.rol_lumi([sys.executable,'-m','http.server','8080'],str(ROOT)))
         self.assertIsNone(detener.rol_lumi([sys.executable,'-m','software.percepcion.servidor_movil'],str(ROOT.parent)))

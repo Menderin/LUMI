@@ -44,6 +44,7 @@ class SeleccionMovil(unittest.TestCase):
         with tempfile.TemporaryDirectory() as carpeta:
             args = argumentos()
             args.descargar_modelo = False
+            args.archivo_referencia = Path(carpeta)/"referencia.json"
             args.confianza, args.hilos, args.giro_camara = .6, 2, 90
             banco = BancoVision(args, Path(carpeta))
             banco.webrtc = Mock()
@@ -62,6 +63,8 @@ class SeleccionMovil(unittest.TestCase):
                 banco.ejecutar()
 
             self.assertIsNone(banco.error)
+            config=json.loads((Path(carpeta)/"configuracion.json").read_text())
+            self.assertEqual(config["archivo_referencia"],str(args.archivo_referencia))
             self.assertEqual((banco.snapshot["ancho"], banco.snapshot["alto"]), (120,160))
             self.assertEqual(banco.snapshot["cajas"], [caja])
             np.testing.assert_array_equal(banco.webrtc.publish.call_args.args[0], esperado)

@@ -118,3 +118,7 @@ La curva lineal usa la menor distancia entre mediana e instantánea. Desde1,2m e
 Es una curva para el ensayo solicitado con ruedas elevadas. A1,5m ordena avance, así que la separación puede disminuir si la persona está quieta. Las funciones de pérdida, medida inválida, rearme y STOP permanecen comprobadas. La aprobación de la calibración óptica por sí sola no valida movimiento en suelo.
 
 Verificaciones observadas:43 pruebas correctas, incluida curva monotónica por tramos, corte inferior y superior, giro escalado, distancia instantánea más cercana, medida inválida y cadena del marcador al puente simulado. APK0.10.6 y comando previo. Actualizar y reiniciar el NUC tras publicar los cambios.
+
+## Corrección de arranque por ruta ArUco
+
+El parámetro calibracion_aruco usa Path. Se convierte a texto al escribir ejecucion.json del launcher y configuracion.json del hilo de cámara. Antes provocaba TypeError PosixPath is not JSON serializable. Trece pruebas correctas de cierre, gateway y ArUco, con regresiones para ambos guardados de configuración. Publicar, actualizar el NUC y repetir el mismo comando. APK0.10.6.

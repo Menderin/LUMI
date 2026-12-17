@@ -341,7 +341,9 @@ class BancoVision:
             detector = DetectorOpenVINO(ruta,self.args.confianza,self.args.hilos)
             captura = abrir_camara(self.args)
             giro = GIROS_CAMARA.get(self.args.giro_camara)
-            guardar_json(self.carpeta/"configuracion.json",{**vars(self.args),"captura":foto_parametros(captura),
+            guardar_json(self.carpeta/"configuracion.json",{
+                **{k:str(v) if isinstance(v,Path) else v for k,v in vars(self.args).items()},
+                "captura":foto_parametros(captura),
                 "runtime":detector.metadata,"commit":commit_local(),"movimiento_habilitado":False})
             log = (self.carpeta/"decisiones-movil.jsonl").open("w",encoding="utf-8")
             while not self.stop.is_set():

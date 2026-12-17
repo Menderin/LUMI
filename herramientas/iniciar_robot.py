@@ -109,7 +109,7 @@ def main():
     except RuntimeError as error:p.error(str(error))
     ruta=ROOT/'datos/procesados'/datetime.now().strftime('robot-%Y%m%d-%H%M%S-%f')
     ruta.mkdir(parents=True)
-    config=vars(args).copy()
+    config={k:str(v) if isinstance(v,Path) else v for k,v in vars(args).items()}
     config['red']=red_estado
     config['python']=sys.version
     config['commit']=subprocess.run(['git','rev-parse','HEAD'],cwd=ROOT,capture_output=True,text=True).stdout.strip()
