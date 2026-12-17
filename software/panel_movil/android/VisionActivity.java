@@ -78,19 +78,34 @@ public class VisionActivity extends Activity {
         viewport.addView(rtc.view(),new FrameLayout.LayoutParams(-1,-1));
         viewport.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->rtc.fit());
         viewport.addView(video,new FrameLayout.LayoutParams(-1,-1));
-        camera.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout cameraContent=new LinearLayout(this);
+        camera.addView(cameraContent,new LinearLayout.LayoutParams(-1,0,1));
+        cameraContent.addView(viewport,new LinearLayout.LayoutParams(0,-1,58));
         videoVisibility();
-        status=label(camera,"Conecta el móvil al Wi-Fi del NUC",16,0xfff0faf6);
-        detail=label(camera,"Control deshabilitado hasta conectar",13,0xffb7ead5);
-        notice=label(camera,"",14,0xfff4ce8c);
-        Button globalStop=button(camera,"DETENER ROBOT");globalStop.setTextColor(0xffa51c30);
+
+        LinearLayout telemetry=new LinearLayout(this);
+        telemetry.setOrientation(LinearLayout.VERTICAL);
+        telemetry.setPadding(dp(8),dp(4),0,0);
+        cameraContent.addView(telemetry,new LinearLayout.LayoutParams(0,-1,42));
+        ScrollView telemetryScroll=new ScrollView(this);
+        telemetry.addView(telemetryScroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout messages=new LinearLayout(this);
+        messages.setOrientation(LinearLayout.VERTICAL);
+        telemetryScroll.addView(messages);
+        status=label(messages,"Conecta el móvil al Wi-Fi del NUC",15,0xfff0faf6);
+        detail=label(messages,"Control deshabilitado hasta conectar",13,0xffb7ead5);
+        notice=label(messages,"",14,0xfff4ce8c);
+        Button globalStop=button(telemetry,"DETENER ROBOT");globalStop.setTextColor(0xffa51c30);
         globalStop.setOnClickListener(v->{if(robotControls!=null)robotControls.stop();});
         ScrollView scroll=new ScrollView(this);
         root.addView(scroll,new LinearLayout.LayoutParams(dp(248),-1));
         LinearLayout menu=new LinearLayout(this);
         menu.setOrientation(1); menu.setPadding(dp(12),dp(8),dp(12),dp(8));
         menu.setBackgroundColor(0xffeef6f2); scroll.addView(menu);
-        label(menu,"Laboratorio · v0.10.1",17,0xff112220);
+        String version="LUMI";
+        try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+        label(menu,"Laboratorio · "+version,17,0xff112220);
         button(menu,"Elegir Wi-Fi del NUC").setOnClickListener(v->{
             disconnect(); startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
         });
@@ -123,7 +138,7 @@ public class VisionActivity extends Activity {
         follow.setOnClickListener(v->{String accion=robotOperational&&phase.equals("siguiendo")?"rearmar":phase.equals("perdido")?"reanudar":"iniciar_seguimiento";
             if(robotOperational && robotControls!=null)robotControls.follow(accion);
             else action(accion);});
-        robotControls=new RobotControls(this,menu,new RobotControls.Transport(){
+        robotControls=new RobotControls(this,menu,messages,new RobotControls.Transport(){
             public JSONObject request(String path,JSONObject body)throws Exception{
                 return VisionActivity.this.request(path,body,wifi,base);
             }

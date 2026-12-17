@@ -86,7 +86,7 @@ class BancoVision:
             fase = "seleccionado" if self.seleccion.caja is not None else "seleccionando"
         control = self.publicador_ros.estado_control() if self.operativo and self.publicador_ros else None
         return {**e, "estado":fase,"servidor":CONTRATO,"movimiento_habilitado":bool(control and control.get("movimiento_habilitado")),
-                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.4","frame_id":f"{self.prefijo}:{self.secuencia}",
+                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.5","frame_id":f"{self.prefijo}:{self.secuencia}",
                 "metodo":self.args.metodo,"umbral":self.args.umbral,"margen":self.args.margen,
                 "fps":round(self.fps,1),"procesamiento_ms":round(self.latencia_ms,1),
                 "error":self.error,"mensaje":self.error or (self.distancia.mensaje if self.distancia.fin is not None else e["mensaje"]),

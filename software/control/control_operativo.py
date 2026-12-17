@@ -228,19 +228,25 @@ class ControlOperativo:
                     else:
                         x=o['x_normalizada']
                         zona=self.direccion.actualizar((x,0,x,1),1)['zona']
+                        # Conservar la demanda longitudinal mientras corregimos el rumbo.
+                        if d <= 1.5 or raw <= 1.5 or o.get('recorte_lateral') is True:
+                            self.avanzando = False
+                        elif d > 1.8:
+                            self.avanzando = True
+
+                        self.motivo = 'objetivo_valido'
                         if zona == 'izquierda':
                             r = self.limite
-                            self.avanzando = False
+                            self.intencion = 'Girar izquierda'
                         elif zona == 'derecha':
                             i = self.limite
-                            self.avanzando = False
+                            self.intencion = 'Girar derecha'
+                        elif self.avanzando:
+                            i = r = self.limite
+                            self.intencion = 'Avanzar'
                         else:
-                            if d>1.8: self.avanzando=True
-                            if d<=1.5: self.avanzando=False
-                            if self.avanzando: i=r=self.limite
-                        self.motivo='objetivo_valido'
-                        self.intencion=('Girar izquierda' if zona=='izquierda' else 'Girar derecha' if zona=='derecha'
-                                        else 'Avanzar' if self.avanzando else 'Alineado: mantener distancia')
+                            self.motivo = 'distancia_en_banda'
+                            self.intencion = 'Alineado: avance al superar 1,8 m'
         # Autorizar no implica confirmar recepcion: durante rearme mantener consigna cero.
         if not self.habilitado or not self.rearme_visto:
             i=r=0

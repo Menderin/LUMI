@@ -33,7 +33,7 @@ final class RobotControls {
     private final Button enable,calibrate;
     private final Stick stick;
 
-    RobotControls(Activity a,LinearLayout parent,Transport t){
+    RobotControls(Activity a,LinearLayout parent,LinearLayout messages,Transport t){
         activity=a;transport=t;
         Button open=button(parent,"Control manual");
         panel=new LinearLayout(a);panel.setOrientation(1);panel.setVisibility(View.GONE);parent.addView(panel);
@@ -43,8 +43,8 @@ final class RobotControls {
             if(!show){release();return;}
             if(transport.ready()&&!state.optString("modo").equals("manual")) action("/api/control/modo",body("modo","manual"));
         });
-        status=new TextView(a);status.setTextColor(0xff183f35);status.setText("Control detenido");
-        status.setPadding(4,8,4,8);parent.addView(status);
+        status=new TextView(a);status.setTextColor(0xfff0faf6);status.setText("Control detenido");
+        status.setTextSize(14);status.setPadding(0,dp(6),0,dp(6));messages.addView(status);
         enable=button(panel,"Habilitar mando");
         enable.setOnClickListener(v->action("/api/control/habilitar",new JSONObject()));
         stick=new Stick(a);panel.addView(stick,new LinearLayout.LayoutParams(-1,dp(164)));
@@ -80,9 +80,10 @@ final class RobotControls {
         calibrate.setEnabled(ready && d!=null && !d.optBoolean("calibrando") &&
             (fase.equals("listo") || fase.equals("perdido") || fase.equals("siguiendo")));
         JSONObject b=state.optJSONObject("base");
-        String applied=b==null?"Sin feedback USB":("Pedido I="+b.optInt("left")+" D="+b.optInt("right")+
-            " · aplicado I="+b.optInt("applied_left")+" D="+b.optInt("applied_right")+
-            " · USB "+b.optString("bridge_fault","—")+" · seq="+b.optLong("seq")+(b.optBoolean("dry_run")?" · sin potencia":""));
+        String applied=b==null?"Sin estado de la ESP":("ROS: "+state.optInt("izquierda")+" / "+state.optInt("derecha")+
+            "\nESP: "+b.optInt("applied_left")+" / "+b.optInt("applied_right")+
+            ("none".equals(b.optString("bridge_fault"))?"":" · "+b.optString("bridge_fault"))+
+            (b.optBoolean("dry_run")?" · sin potencia":""));
         String armado=state.optBoolean("habilitado")?(state.optBoolean("rearme_confirmado")?
             "Habilitado · rearme confirmado":"Habilitando · esperando ESP"):"Deshabilitado";
         String causa=state.isNull("motivo_desarme")?"":("\nÚltimo desarme: "+state.optString("motivo_desarme"));

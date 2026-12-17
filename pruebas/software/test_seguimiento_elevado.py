@@ -51,6 +51,15 @@ class SeguimientoElevadoTests(unittest.TestCase):
         self.assertEqual(self.actualizar(c,o,distancia_instantanea_m=2.3),(0,0))
         self.assertEqual(c.estado(0)['motivo'],'objetivo_fuera_de_rango')
 
+    def test_vuelve_a_avanzar_al_centrarse_despues_de_un_giro(self):
+        c, o = self.preparar()
+        self.assertEqual(self.actualizar(c,o,x_normalizada=.7,distancia_m=2.,
+                                        distancia_instantanea_m=2.),(600,0))
+        self.assertEqual(self.actualizar(c,o,x_normalizada=.5,distancia_m=1.7,
+                                        distancia_instantanea_m=1.7),(600,600))
+        self.assertEqual(self.actualizar(c,o,x_normalizada=.5,distancia_m=1.7,
+                                        distancia_instantanea_m=1.5),(0,0))
+
     def test_elevado_no_elude_calibracion_ni_rango(self):
         for cambios in ({'calibracion_id':None},{'distancia_m_valida':False},
                         {'distancia_instantanea_m':1.2},{'distancia_instantanea_m':2.3},
