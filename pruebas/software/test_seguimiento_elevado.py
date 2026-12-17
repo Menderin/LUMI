@@ -14,12 +14,12 @@ NS=10_000_000_000
 
 
 class SeguimientoElevadoTests(unittest.TestCase):
-    def preparar(self,elevado=True):
+    def preparar(self,elevado=True,calibracion='cal',fuente='altura'):
         c=ControlOperativo('potencia',ensayo_elevado=elevado)
         o=dict(v=1,metodo='histograma',sesion='v',secuencia=1,captura_unix_ns=NS,
-            galeria='g',identidad_valida=True,x_normalizada=.5,estado='siguiendo',
+            galeria='g',fuente_distancia=fuente,identidad_valida=True,x_normalizada=.5,estado='siguiendo',
             distancia_m_valida=True,distancia_m=1.5,distancia_instantanea_m=1.5,
-            distancia_validada=False,calibracion_id='cal')
+            distancia_validada=False,calibracion_id=calibracion)
         c.observar(o,NS,0);c.feedback({**BaseSimulada().poll(),'dry_run':False},0)
         for accion,extra in [('modo',{'modo':'seguimiento'}),('habilitar',{})]:
             r=c.solicitar(dict(id=uuid.uuid4().hex,accion=accion,sesion_control=c.sesion,
@@ -82,6 +82,37 @@ class SeguimientoElevadoTests(unittest.TestCase):
             self.assertEqual(self.actualizar(c,o,identidad_valida=True,estado='siguiendo'),(0,0))
             self.assertFalse(c.habilitado)
 
+    def test_aruco_zona_amplia_histeresis_y_cambio_de_calibracion(self):
+        c,o = self.preparar()
+        # Cambiar proveedor invalida la habilitacion previa.
+        self.actualizar(c,o,fuente_distancia='aruco')
+        self.assertFalse(c.habilitado)
+        import uuid
+        for accion,extra in [('modo',{'modo':'seguimiento'}),('habilitar',{})]:
+            resultado=c.solicitar(dict(id=uuid.uuid4().hex,accion=accion,
+                sesion_control=c.sesion,emitido_unix_ns=NS,**extra),NS,0)
+            self.assertTrue(resultado['ok'],resultado)
+        c.feedback({**c.base,'armed':True,'rearme_id':c.rearme_id,'rearme_confirmado':True},0)
+        for x,esperado in [(.5,(600,600)),(.69,(600,600)),(.71,(600,0)),
+                           (.68,(600,0)),(.64,(600,600)),(.31,(600,600)),
+                           (.29,(0,600)),(.32,(0,600)),(.36,(600,600))]:
+            self.assertEqual(self.actualizar(c,o,x_normalizada=x,distancia_m=2.,
+                distancia_instantanea_m=2.),esperado)
+        self.actualizar(c,o,calibracion_id='otra')
+        self.assertFalse(c.habilitado)
+
+    def test_pwm_aruco_progresivo_distancia_instantanea_y_giro(self):
+        c,o = self.preparar(fuente='aruco')
+        for d, pwm in [(1.19,0),(1.2,0),(1.35,150),(1.5,300),(1.65,450),
+                       (1.8,600),(2.0,600),(2.21,0)]:
+            self.assertEqual(self.actualizar(c,o,distancia_m=d,distancia_instantanea_m=d),
+                             (pwm,pwm))
+        self.assertEqual(self.actualizar(c,o,distancia_m=1.8,distancia_instantanea_m=1.35),
+                         (150,150))
+        self.assertEqual(self.actualizar(c,o,x_normalizada=.75,distancia_m=1.65,
+                                        distancia_instantanea_m=1.65),(450,0))
+        self.assertEqual(self.actualizar(c,o,distancia_m_valida=False),(0,0))
+
     def test_bandera_solo_en_perfil_potencia(self):
         for perfil in ('seco','simulacion'):
             with self.assertRaises(ValueError):ControlOperativo(perfil,ensayo_elevado=True)
@@ -103,7 +134,7 @@ class SeguimientoElevadoTests(unittest.TestCase):
             estado={'metodo':'histograma','estado':'siguiendo'},distancias=distancias,
             motivo=motivo,distancia=distancia.estado())
         dato=observacion(snapshot,'v',NS,'g')
-        c,_=self.preparar();c.observar(dato,NS,0)
+        c,_=self.preparar(calibracion=dato['calibracion_id']);c.observar(dato,NS,0)
         cmd=c.evaluar(NS,0)
         self.assertTrue(cmd['habilitar']);self.assertEqual((cmd['izquierda'],cmd['derecha']),(600,600))
         link=BaseSimulada();link.state['dry_run']=False

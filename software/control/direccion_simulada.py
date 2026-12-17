@@ -7,6 +7,8 @@ class DireccionSimulada:
     zona: str = "detenido"
     entrada_izquierda: float = .37
     entrada_derecha: float = .63
+    retorno_izquierda: float = .43
+    retorno_derecha: float = .57
 
     def actualizar(self, caja, ancho, *, buscando=False):
         if caja is None:
@@ -18,9 +20,9 @@ class DireccionSimulada:
             self.zona = "izquierda"
         elif x > self.entrada_derecha:
             self.zona = "derecha"
-        elif self.zona == "izquierda" and x < .43:
+        elif self.zona == "izquierda" and x < self.retorno_izquierda:
             pass
-        elif self.zona == "derecha" and x > .57:
+        elif self.zona == "derecha" and x > self.retorno_derecha:
             pass
         else:
             self.zona = "centro"

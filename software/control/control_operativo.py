@@ -72,7 +72,15 @@ class ControlOperativo:
                 if type(x) not in (int,float) or not math.isfinite(x) or not 0 <= x <= 1:
                     raise ValueError('posicion_invalida')
             self.ultima_obs[sesion] = seq
-            clave=(sesion,d.get('galeria'))
+            fuente = d.get('fuente_distancia', 'altura')
+            limites = (.30,.70,.35,.65) if fuente == 'aruco' else (.40,.60,.43,.57)
+            actuales = (self.direccion.entrada_izquierda,self.direccion.entrada_derecha,
+                        self.direccion.retorno_izquierda,self.direccion.retorno_derecha)
+            if actuales != limites:
+                self.direccion.actualizar(None,1)
+                (self.direccion.entrada_izquierda,self.direccion.entrada_derecha,
+                 self.direccion.retorno_izquierda,self.direccion.retorno_derecha) = limites
+            clave=(sesion,d.get('galeria'),fuente,d.get('calibracion_id'))
             if self.percepcion_sesion is not None and clave != self.percepcion_sesion:
                 self.parar('galeria_o_vision_cambiada')
             self.percepcion_sesion=clave
@@ -234,15 +242,22 @@ class ControlOperativo:
                         elif d > 1.8:
                             self.avanzando = True
 
+                        duty = self.limite
+                        if o.get('fuente_distancia') == 'aruco':
+                            distancia_control = min(d, raw)
+                            proporcion = min(1., max(0., (distancia_control - 1.2) / .6))
+                            duty = round(self.limite * proporcion)
+                            self.avanzando = duty > 0
+
                         self.motivo = 'objetivo_valido'
                         if zona == 'izquierda':
-                            r = self.limite
+                            r = duty
                             self.intencion = 'Girar izquierda'
                         elif zona == 'derecha':
-                            i = self.limite
+                            i = duty
                             self.intencion = 'Girar derecha'
                         elif self.avanzando:
-                            i = r = self.limite
+                            i = r = duty
                             self.intencion = 'Avanzar'
                         else:
                             self.motivo = 'distancia_en_banda'
@@ -262,7 +277,7 @@ class ControlOperativo:
         if self.obs is not None:
             vision = {campo: self.obs.get(campo) for campo in (
                 'frame_id', 'identidad_valida', 'caja', 'x_normalizada', 'motivo', 'motivo_distancia',
-                'distancia_m', 'distancia_instantanea_m', 'distancia_m_valida', 'distancia_validada', 'recorte_lateral')}
+                'distancia_m', 'distancia_instantanea_m', 'distancia_m_valida', 'distancia_validada', 'recorte_lateral', 'fuente_distancia', 'marker_id')}
             vision['edad_recepcion_ms'] = round((ahora-self.obs_t)*1000)
         return dict(v=1,sesion_control=self.sesion,modo=self.modo,habilitado=self.habilitado,
                     rearme_id=self.rearme_id,perfil=self.perfil,motivo=self.motivo,base=base,
@@ -272,4 +287,6 @@ class ControlOperativo:
                     distancia_objetivo_m=1.5,distancia_min_m=1.2,distancia_inicio_avance_m=1.8,
                     zona_entrada_izquierda=self.direccion.entrada_izquierda,
                     zona_entrada_derecha=self.direccion.entrada_derecha,
+                    zona_retorno_izquierda=self.direccion.retorno_izquierda,
+                    zona_retorno_derecha=self.direccion.retorno_derecha,
                     vision=vision, limite_pwm=self.limite,vision_estado=self.obs.get("estado") if self.obs else None,movimiento_habilitado=bool(self.habilitado and base and base['armed'] and not base['dry_run']))

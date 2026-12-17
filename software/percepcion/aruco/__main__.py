@@ -78,6 +78,14 @@ def pose(esquinas, lado, k, dist, error_max=3.):
             proy, _ = cv2.projectPoints(obj, rot, tras, k, dist)
             error = float(np.sqrt(np.mean(np.sum((proy.reshape(4,2)-puntos)**2, axis=1))))
             candidatos.append((error, rot, tras))
+    # IPPE puede degenerar en una vista frontal muy simetrica.
+    # Resolver de nuevo el mismo cuadrado, conservando los filtros de calidad.
+    if not candidatos or min(c[0] for c in candidatos) > error_max:
+        valido, rot, tras = cv2.solvePnP(obj,puntos,k,dist,flags=cv2.SOLVEPNP_ITERATIVE)
+        if valido and np.isfinite(rot).all() and np.isfinite(tras).all() and tras[2,0] > 0:
+            proy, _ = cv2.projectPoints(obj,rot,tras,k,dist)
+            error = float(np.sqrt(np.mean(np.sum((proy.reshape(4,2)-puntos)**2,axis=1))))
+            candidatos.append((error,rot,tras))
     candidatos.sort(key=lambda x:x[0])
     if not candidatos or candidatos[0][0] > error_max:
         return None

@@ -94,3 +94,27 @@ Enrolar y confirmar la galería como antes, llevando la tarjeta para que los rec
 Para repetir el ensayo físico autorizado con ruedas elevadas se utiliza perfil potencia, puerto de la ESP y --ensayo-elevado, además de los parámetros de cámara y ArUco. Primero comprobar distancia real con las pruebas de esta guía. La medida sigue siendo lente–tarjeta y la validación en suelo permanece pendiente. El rango del controlador se conserva en1,2–2,2m. No se aprueba validación física ni se habilita perfil de suelo por cargar una calibración óptica.
 
 Comprobación local adicional: 28 pruebas correctas de proveedor, marcador sintético real, asociación, gateway/observación ROS, regresión del proveedor corporal y WebRTC. APK0.10.6 compilado, versionCode25, firma compatible con la entrega anterior. La cámara y los motores reales requieren prueba en el NUC.
+## Seguimiento ArUco y motores — 2026-12-17
+
+El equipo informa buena precisión en las comprobaciones a1,5/2m y autoriza probar su conexión al movimiento. Es una observación de laboratorio comunicada por usuario, pendiente de revisar sus resúmenes. El proveedor ya alimenta /percepcion/objetivo y el supervisor. Se comprueba fuente_distancia=aruco y se mantiene histograma como identidad.
+
+Para imagen vertical, el centro del recuadro del usuario entre30% y70% permite avance recto. Al salir a izquierda gira avanzando solo el lado derecho; al salir a derecha avanza solo el izquierdo. Un giro a izquierda termina al volver a35%, uno a derecha al volver a65%. La demanda longitudinal se conserva durante la corrección de rumbo. Al superar1,8m comienza avance centrado y al volver a1,5m se detiene; a1,2m o menos también se detiene. No hay retroceso automático. El rango superior existente sigue en2,2m. Estas fronteras se aplican a las medidas del proveedor y su mediana, con vigilancia de la instantánea.
+
+Cambiar fuente, galería, sesión de cámara o identificador de calibración invalida la habilitación previa. Marcador ausente o medida rechazada produce cero sin reutilizar la última distancia. Pérdida de identidad exige reanudación explícita. El perfil de suelo continúa bloqueado hasta validar su geometría y separación. El ensayo autorizado utiliza ruedas elevadas.
+
+```bash
+bash herramientas/lumi.sh iniciar --perfil potencia --puerto /dev/serial/by-id/usb-1a86_USB_Single_Serial_5B8F034182-if00 --camara 0 --giro-camara 90 --ensayo-elevado --calibracion-aruco datos/aruco/calibracion-01/calibracion.json --aruco-lado-m 0.18 --aruco-id 0
+```
+
+Se conserva APK0.10.6. Publicar esta rama y actualizar NUC antes del ensayo. Enrolar llevando el marcador, aprobar y después pulsar Iniciar seguimiento. Probar centrado a2m, desplazamiento lateral y retorno al centro, acercamiento a1,5m y ocultación del marcador. Revisar valores ROS y ESP en la app.
+
+Pruebas locales observadas:46 correctas. El caso ampliado usa imágenes de un ID0 renderizado y cajas de identidad simuladas, convierte medidas ArUco a observación ROS, comprueba avance/parada y consignas del puente L2 simulado. Las pruebas de zona ejercitan histéresis, retorno al avance y cambio de calibración. El marcador frontal centrado evidenció soluciones IPPE con reproyección inaceptable; se añadió resolución ITERATIVE de respaldo, sujeta a profundidad positiva y al mismo límite de reproyección. Cámara, motores y respuesta física no se han ejecutado desde este PC.
+## Curva progresiva ArUco — actualización del ensayo
+
+El usuario modifica la consigna longitudinal. Se aplica su última descripción: en1,5m avanza con PWM normal, por debajo reduce progresivamente y en1,2m o menos detiene. Este apartado sustituye la regla anterior de esperar hasta1,8m en modo ArUco. La zona30–70% y el retorno35/65% se conservan.
+
+La curva lineal usa la menor distancia entre mediana e instantánea. Desde1,2m el PWM sube de cero al máximo al llegar a1,8m. Para limite600 los puntos son1,35m=150,1,5m=300,1,65m=450 y1,8m=600, equivalentes a15/30/45/60%. Entre1,8y2,2m mantiene el máximo. Por encima de2,2m se conserva la parada de rango. En giro se aplica el mismo PWM al lado exterior. No se estima velocidad física de ruedas. Los valores bajos pueden resultar insuficientes para vencer el rozamiento del motor.
+
+Es una curva para el ensayo solicitado con ruedas elevadas. A1,5m ordena avance, así que la separación puede disminuir si la persona está quieta. Las funciones de pérdida, medida inválida, rearme y STOP permanecen comprobadas. La aprobación de la calibración óptica por sí sola no valida movimiento en suelo.
+
+Verificaciones observadas:43 pruebas correctas, incluida curva monotónica por tramos, corte inferior y superior, giro escalado, distancia instantánea más cercana, medida inválida y cadena del marcador al puente simulado. APK0.10.6 y comando previo. Actualizar y reiniciar el NUC tras publicar los cambios.
