@@ -5,8 +5,8 @@ from .estado import Enrolamiento
 class SesionEnrolamiento:
     acciones = ("iniciar", "confirmar", "cancelar", "repetir", "iniciar_seguimiento", "reanudar")
 
-    def __init__(self, *, desde_video=False, recuperacion_simulada=False):
-        self.registro = Enrolamiento()
+    def __init__(self, *, desde_video=False, recuperacion_simulada=False, limite_intentos=5):
+        self.registro = Enrolamiento(limite_intentos=limite_intentos)
         self.recuperacion_simulada = recuperacion_simulada
         self.coincidencias_reencuentro = 0
         self.desde_video = desde_video
@@ -36,8 +36,8 @@ class SesionEnrolamiento:
             self.mensaje = "Cancelado. Pulsa E o Enrolar para empezar"
             return True
         if nombre in ("iniciar", "repetir"):
-            if r.intentos >= 5:
-                self.mensaje = "Limite de cinco intentos; inicia otra sesion de evaluacion"
+            if r.limite_intentos is not None and r.intentos >= r.limite_intentos:
+                self.mensaje = f"Limite de {r.limite_intentos} intentos de evaluacion"
                 return False
             if personas != 1:
                 self.mensaje = "Debe haber exactamente una persona visible"

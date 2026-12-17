@@ -10,7 +10,7 @@ def entero(v, lo, hi):
 
 class ControlOperativo:
     def __init__(self, perfil='simulacion', limite=600, *, ensayo_elevado=False):
-        if perfil not in ('simulacion','seco','potencia') or not entero(limite,1,600):
+        if perfil not in ('simulacion','seco','potencia') or not entero(limite,1,1000):
             raise ValueError('Perfil/limite invalido')
         if type(ensayo_elevado) is not bool or (ensayo_elevado and perfil!='potencia'):
             raise ValueError('Ensayo elevado requiere perfil potencia explicito')
@@ -149,6 +149,8 @@ class ControlOperativo:
                         raise ValueError('Captura/revision activa')
                     if self.base is None or not 0 <= ahora-self.base_t < .2:
                         raise ValueError('Sin base vigente')
+                    if self.limite > self.base['max_duty']:
+                        raise ValueError('Firmware limita PWM a '+str(self.base['max_duty']/10)+'%; actualizar ESP o reducir --limite')
                     if self.perfil != 'potencia' and not self.base['dry_run']:
                         raise ValueError('Firmware de potencia en perfil sin potencia')
                     if self.perfil == 'potencia' and self.base['dry_run']:
@@ -213,7 +215,7 @@ class ControlOperativo:
                     if not medida_valida:
                         motivo_distancia = o.get('motivo_distancia')
                         bloqueo = motivo_distancia if isinstance(motivo_distancia, str) and motivo_distancia else 'distancia_invalida'
-                    elif raw <= 1.2 or d < 1.2:
+                    elif raw <= (1.3 if o.get('fuente_distancia') == 'aruco' else 1.2) or d < (1.3 if o.get('fuente_distancia') == 'aruco' else 1.2):
                         bloqueo = 'objetivo_demasiado_cerca'
                     elif max(d, raw) > 2.2:
                         bloqueo = 'objetivo_fuera_de_rango'
@@ -245,7 +247,7 @@ class ControlOperativo:
                         duty = self.limite
                         if o.get('fuente_distancia') == 'aruco':
                             distancia_control = min(d, raw)
-                            proporcion = min(1., max(0., (distancia_control - 1.2) / .6))
+                            proporcion = min(1., max(0., (distancia_control - 1.3) / .5))
                             duty = round(self.limite * proporcion)
                             self.avanzando = duty > 0
 
@@ -284,7 +286,7 @@ class ControlOperativo:
                     rearme_confirmado=self.habilitado and self.rearme_visto,motivo_desarme=self.motivo_desarme,
                     ensayo_elevado=self.ensayo_elevado,zona=self.direccion.zona,intencion=self.intencion,
                     izquierda=self.pedido[0],derecha=self.pedido[1],
-                    distancia_objetivo_m=1.5,distancia_min_m=1.2,distancia_inicio_avance_m=1.8,
+                    distancia_objetivo_m=1.5,distancia_min_m=1.3 if self.obs and self.obs.get("fuente_distancia")=="aruco" else 1.2,distancia_inicio_avance_m=1.8,
                     zona_entrada_izquierda=self.direccion.entrada_izquierda,
                     zona_entrada_derecha=self.direccion.entrada_derecha,
                     zona_retorno_izquierda=self.direccion.retorno_izquierda,

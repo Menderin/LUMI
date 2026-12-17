@@ -83,7 +83,7 @@ def main():
     p.add_argument('--calibracion-aruco',type=Path)
     p.add_argument('--aruco-lado-m',type=float,default=.18)
     p.add_argument('--aruco-id',type=int,choices=range(50),default=0)
-    p.add_argument('--limite',type=int,default=600)
+    p.add_argument('--limite',type=int,default=1000)
     p.add_argument('--parametros')
     p.add_argument('--sin-webrtc',action='store_true')
     p.add_argument('--ensayo-elevado',action='store_true',help='Confirmacion de ruedas elevadas: seguimiento de banco tras calibracion, sin validacion en suelo')
@@ -92,7 +92,7 @@ def main():
     red.add_argument('--sin-preparar-red',dest='preparar_red',action='store_false',help='Omitir reparacion solo para diagnostico')
     p.set_defaults(preparar_red=True)
     args=p.parse_args()
-    if not 1<=args.limite<=600:p.error('Limite de duty 1..600')
+    if not 1<=args.limite<=1000:p.error('Limite de duty 1..1000')
     if args.ensayo_elevado and args.perfil!='potencia':p.error('Ensayo elevado requiere perfil potencia')
     requeridos=['rclpy','cv2','openvino','yaml']+([] if args.sin_webrtc else ['aiortc'])
     faltan=[x for x in requeridos if importlib.util.find_spec(x) is None]

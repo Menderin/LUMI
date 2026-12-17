@@ -47,7 +47,7 @@ class PuenteL2:
             if type(d.get('habilitar')) is not bool:
                 raise ValueError('habilitacion_base')
             for k in ('izquierda','derecha'):
-                if not entero(d.get(k),-600,600): raise ValueError('duty_base')
+                if not entero(d.get(k),-1000,1000): raise ValueError('duty_base')
             if d['habilitar'] and (not isinstance(d.get('rearme_id'),str) or not d['rearme_id']):
                 raise ValueError('sin_rearme_id')
             self.command=dict(d); self.received=ahora
@@ -109,6 +109,7 @@ def main():
     rclpy.init(args=[])
     node=rclpy.create_node('lumi_puente_serie_l2')
     link=BaseSimulada() if args.perfil=='simulacion' else LinkL2(args.puerto)
+    if args.perfil=='simulacion':link.state['max_duty']=1000
     bridge=PuenteL2(link,args.perfil)
     pub=node.create_publisher(String,'/base/estado',QoSProfile(depth=1))
     ruta=Path(__file__).resolve().parents[2]/'datos/procesados'/datetime.now().strftime('base-l2-%Y%m%d-%H%M%S-%f')

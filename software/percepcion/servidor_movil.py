@@ -56,7 +56,8 @@ class BancoVision:
         self.geometria_preparacion = None
         self.reanudacion_manual = self.ros_simulacion or self.operativo
         self.publicador_ros = None
-        self.sesion = SesionEnrolamiento(desde_video=True, recuperacion_simulada=not self.reanudacion_manual)
+        self.sesion = SesionEnrolamiento(desde_video=True, recuperacion_simulada=not self.reanudacion_manual,
+                                         limite_intentos=None)
         if self.usa_aruco:
             self.sesion.duracion = 36
             self.sesion.minimo = 36
@@ -152,8 +153,6 @@ class BancoVision:
         elif accion in ("iniciar","repetir"):
             if accion == "iniciar" and r.estado not in ("espera","fallo"):
                 raise ValueError("Cancela o inicia un nuevo enrolamiento")
-            if r.intentos >= 5:
-                raise ValueError("Limite de cinco intentos; reinicia el servidor para otra sesion")
             self._limpiar()
             self.sesion.accion("cancelar",ahora)
             self.seleccionando = True

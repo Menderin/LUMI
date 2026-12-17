@@ -3,7 +3,7 @@
 #define LUMI_ENABLE_POWER 0
 #endif
 #ifndef LUMI_MAX_DUTY
-#define LUMI_MAX_DUTY 600
+#define LUMI_MAX_DUTY 1000
 #endif
 #include <Arduino.h>
 #include <esp_system.h>
@@ -19,7 +19,7 @@ uint32_t report_at=0;
 
 void pwm(unsigned ch,int duty) {
 #if ESP_ARDUINO_VERSION_MAJOR >= 4
-  ledcWrite(PWM_PINS[ch],(abs(duty)*256)/1000);
+  ledcWrite(PWM_PINS[ch],(abs(duty)*255)/1000);
 #elif ESP_ARDUINO_VERSION_MAJOR >= 3
   ledcWrite(PWM_PINS[ch],(abs(duty)*255)/1000);
 #else

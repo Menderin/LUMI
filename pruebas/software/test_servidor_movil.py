@@ -33,6 +33,21 @@ CAJAS=[(60,40,200,400),(380,40,520,400)]
 
 
 class SeleccionMovil(unittest.TestCase):
+    def test_app_permite_mas_de_cinco_capturas_en_misma_sesion(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            banco=BancoVision(argumentos(),Path(carpeta))
+            for intento in range(8):
+                t=intento*5.
+                snap=banco.procesar(imagen(),CAJAS,t)
+                banco.accion({'accion':'iniciar'},t+.01)
+                banco.accion({'accion':'seleccionar','frame_id':snap['frame_id'],'candidato':0},t+.02)
+                banco.accion({'accion':'capturar'},t+.03)
+                banco.procesar(imagen(),CAJAS,t+3.1)
+                self.assertEqual(banco.sesion.registro.intentos,intento+1)
+                self.assertEqual(banco.sesion.registro.estado,'enrolando')
+                banco.accion({'accion':'cancelar'},t+3.2)
+            self.assertIsNone(banco.sesion.registro.limite_intentos)
+
     def test_giro_vertical_compartido_por_detector_y_video(self):
         from unittest.mock import Mock, patch
 

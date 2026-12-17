@@ -167,3 +167,16 @@ Se sustituye la exigencia de recuperar por ID durante la captura. Para iniciar e
 Esta regla solo afecta al enrolamiento. El seguimiento operativo conserva histograma, marcador para distancia, asociación y cortes establecidos. Mantiene10s por zona y3s por traslado. APK0.10.10 y mismo comando, actualizar NUC tras publicar.
 
 Veinticuatro pruebas correctas. La captura completa de regresión pierde detecciones, recupera una sola persona sin marcador visible, descarta fotogramas con varias personas y finaliza una galería válida. Falta comprobar el caso con el giro real del participante.
+
+## Intentos de enrolamiento en operación
+
+Por petición del usuario, BancoVision configura limite_intentos=None. Se permiten nuevos intentos sin reiniciar el servidor, conservando el contador y los archivos por intento. Las clases admiten límite opcional para los bancos históricos de evaluación. APK0.10.10 compatible y mismo comando. Regresión observada con ocho capturas iniciadas y canceladas en la misma sesión. Dieciocho pruebas ejecutadas, diecisiete correctas y una omitida.
+## PWM100% y parada cercana1,3m
+
+Por petición del operador, el launcher acepta y utiliza por defecto limite1000. El supervisor, puente y validación L2 admiten hasta1000milésimas. La ESP debe anunciar max_duty1000. Si anuncia600, se rechaza habilitar con el límite solicitado y se informa que hay que actualizar la ESP o arrancar con --limite600. La compatibilidad de trama sigue siendo L2/v2. El sketch integrado_l2.ino tiene ahora LUMI_MAX_DUTY1000, manteniendo su configuración de compilación sin potencia por defecto. Para actuación con Arduino IDE, usar Arduino-ESP322.0.17, seleccionar la misma placa y opciones que funcionaron, y definir LUMI_ENABLE_POWER1 antes de compilar y cargar con la fuente de motores apagada. Los binarios antiguos de la entrega0.10.0 siguen limitados a600 y no sirven para habilitar1000.
+
+En ArUco, la parada mínima cambia de1,2a1,3m. La curva toma la menor distancia entre instantánea y mediana: cero hasta1,3,40% a1,5 y100% desde1,8hasta2,2m. Por encima de2,2m conserva la parada de rango. Durante pérdida de identidad o medida inválida, se detiene antes aunque la persona esté más lejos. PWM100% no limita corriente. Las pruebas físicas permanecen con ruedas elevadas.
+
+Dos tarjetas con ID0 funcionan mientras solo una sea visible en cada imagen. Si aparecen dos, se rechaza por ID duplicado. Mantener vertical la cámara con la calibración validada. Pasarla a horizontal cambia el espacio de imagen y requiere una calibración compatible.
+
+Pruebas de Python:36correctas, incluyendo consignas1000 hasta puente simulado, parada a1,3 y rechazo del firmware600. Se intentó compilar con PlatformIO y Arduino-ESP322.0.17 instalados, pero el compilador de este PC falla al lanzar su componente C++ con CreateProcess: No such file or directory. No se entrega un binario100% verificado ni se afirma reflasheo físico. El código fuente queda preparado para Arduino IDE en el equipo de laboratorio. APK0.10.10 compatible.

@@ -103,14 +103,14 @@ class SeguimientoElevadoTests(unittest.TestCase):
 
     def test_pwm_aruco_progresivo_distancia_instantanea_y_giro(self):
         c,o = self.preparar(fuente='aruco')
-        for d, pwm in [(1.19,0),(1.2,0),(1.35,150),(1.5,300),(1.65,450),
+        for d, pwm in [(1.19,0),(1.2,0),(1.3,0),(1.35,60),(1.5,240),(1.65,420),
                        (1.8,600),(2.0,600),(2.21,0)]:
             self.assertEqual(self.actualizar(c,o,distancia_m=d,distancia_instantanea_m=d),
                              (pwm,pwm))
         self.assertEqual(self.actualizar(c,o,distancia_m=1.8,distancia_instantanea_m=1.35),
-                         (150,150))
+                         (60,60))
         self.assertEqual(self.actualizar(c,o,x_normalizada=.75,distancia_m=1.65,
-                                        distancia_instantanea_m=1.65),(450,0))
+                                        distancia_instantanea_m=1.65),(420,0))
         self.assertEqual(self.actualizar(c,o,distancia_m_valida=False),(0,0))
 
     def test_bandera_solo_en_perfil_potencia(self):

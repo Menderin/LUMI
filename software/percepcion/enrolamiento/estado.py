@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 @dataclass
 class Enrolamiento:
     minimo: int = 8
+    limite_intentos: int | None = 5
     estado: str = field(default="espera", init=False)
     intentos: int = field(default=0, init=False)
     galeria: tuple = field(default=(), init=False)
@@ -13,6 +14,8 @@ class Enrolamiento:
     _ultima: float = field(default=float("-inf"), init=False)
 
     def __post_init__(self):
+        if self.limite_intentos is not None and (type(self.limite_intentos) is not int or self.limite_intentos < 1):
+            raise ValueError("Limite de intentos invalido")
         if not 1 <= self.minimo <= 12:
             raise ValueError("El mínimo debe estar entre 1 y 12")
 
@@ -40,7 +43,7 @@ class Enrolamiento:
                 self._muestras.append(recorte.copy())
                 self._ultima = ahora
         elif self.estado in ("espera", "fallo"):
-            if pulsacion and self.intentos < 5:
+            if pulsacion and (self.limite_intentos is None or self.intentos < self.limite_intentos):
                 self.intentos += 1
                 self.estado = "enrolando"
                 self._inicio = ahora

@@ -7,7 +7,7 @@ import time
 def frame(boot, seq, deadline, mode, left=0, right=0, limit=600):
     if any(type(x) is not int for x in (boot, seq, deadline, mode, left, right, limit)):
         raise ValueError("Campos L2 enteros")
-    if not all(0 <= x <= 0xffffffff for x in (boot, seq, deadline)) or not 0 <= limit <= 600:
+    if not all(0 <= x <= 0xffffffff for x in (boot, seq, deadline)) or not 0 <= limit <= 1000:
         raise ValueError("Contador o limite invalido")
     if mode not in (0, 1, 2) or max(abs(left), abs(right)) > limit:
         raise ValueError("Modo o duty fuera de perfil")
@@ -26,7 +26,7 @@ def validar_estado(d):
     for k in ('armed', 'dry_run'):
         if type(d.get(k)) is not bool:
             raise ValueError('Flags L2 invalidos')
-    if type(d.get('max_duty')) is not int or not 0 < d['max_duty'] <= 600:
+    if type(d.get('max_duty')) is not int or not 0 < d['max_duty'] <= 1000:
         raise ValueError('Limite L2 invalido')
     for k in ('left', 'right', 'applied_left', 'applied_right'):
         if type(d.get(k)) is not int or abs(d[k]) > d['max_duty']:
@@ -108,7 +108,7 @@ class BaseSimulada:
         return True
 
     def send(self, mode, left=0, right=0):
-        frame(1, self.state['seq']+1, 0, mode, left, right)
+        frame(1, self.state['seq']+1, 0, mode, left, right, self.state['max_duty'])
         self.last = time.monotonic()
         self.state['seq'] += 1
         if mode == 0:
