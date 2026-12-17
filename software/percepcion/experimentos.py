@@ -156,7 +156,7 @@ def crear_identificadores(muestras, base, alto=128, perfiles_pca=None):
 
 
 def guardar_representacion(modelo, ruta):
-    if modelo.metodo in {"cc_ppca","cnn_reid","agregacion_galeria"}:
+    if modelo.metodo in {"cc_ppca","cnn_reid","agregacion_galeria","histograma_ropa"}:
         modelo.guardar(ruta)
         return
     valores = {"metodo": np.array(modelo.metodo), "alto": np.array(modelo.alto),

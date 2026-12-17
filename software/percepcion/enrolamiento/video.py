@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 
 
-def extraer(ruta, registros, maximo=24, *, grupos=1):
+def extraer(ruta, registros, maximo=24, *, grupos=1, excluir_tarjeta=False):
     validos = []
     motivos = {"sin_persona": 0, "varias_personas": 0, "borde": 0}
     for registro in registros:
@@ -28,6 +28,8 @@ def extraer(ruta, registros, maximo=24, *, grupos=1):
             seleccionados.extend(candidatos[i] for i in np.linspace(0,len(candidatos)-1,cantidad,dtype=int))
     elegidos = {r["frame"]: r for r in seleccionados}
     muestras, origenes = [], []
+    detector = (cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50))
+                if excluir_tarjeta else None)
     captura = cv2.VideoCapture(str(ruta))
     if not captura.isOpened():
         raise RuntimeError("No se pudo reabrir el video grabado")
@@ -43,7 +45,11 @@ def extraer(ruta, registros, maximo=24, *, grupos=1):
                 if not (0 <= x < derecha <= imagen.shape[1] and 0 <= y < abajo <= imagen.shape[0]):
                     raise ValueError("Resolucion del video incompatible con los recuadros")
                 muestras.append(imagen[y:abajo, x:derecha].copy())
-                origenes.append({"frame": indice, "tiempo_s": r["tiempo_s"], "bbox": r["cajas"][0]})
+                origen = {"frame": indice, "tiempo_s": r["tiempo_s"], "bbox": r["cajas"][0]}
+                if detector is not None:
+                    corners,_,_=detector.detectMarkers(imagen)
+                    origen['poligonos_tarjeta']=[(c.reshape(4,2)-np.array([x,y])).tolist() for c in corners]
+                origenes.append(origen)
             indice += 1
     finally:
         captura.release()

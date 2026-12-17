@@ -94,7 +94,7 @@ class BancoVision:
             fase = "seleccionado" if self.seleccion.caja is not None else "seleccionando"
         control = self.publicador_ros.estado_control() if self.operativo and self.publicador_ros else None
         return {**e, "estado":fase,"servidor":CONTRATO,"movimiento_habilitado":bool(control and control.get("movimiento_habilitado")),
-                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.8","frame_id":f"{self.prefijo}:{self.secuencia}",
+                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.9","perfil_histograma":getattr(self.args,"perfil_histograma","clasico"),"frame_id":f"{self.prefijo}:{self.secuencia}",
                 "metodo":self.args.metodo,"umbral":self.args.umbral,"margen":self.args.margen,
                 "fps":round(self.fps,1),"procesamiento_ms":round(self.latencia_ms,1),
                 "error":self.error,"mensaje":self.error or (self.distancia.mensaje if self.distancia.fin is not None else e["mensaje"]),
@@ -174,7 +174,11 @@ class BancoVision:
         elif accion == "confirmar":
             if r.estado != "revision":
                 raise ValueError("No hay recortes pendientes de revision")
-            if self.operativo:
+            if getattr(self.args,"perfil_histograma","clasico") == "ropa":
+                from .histograma_ropa import HistogramaRopa
+                exclusiones = [x['poligonos_tarjeta'] for x in self.extraccion['seleccion']]
+                modelos = {"histograma":HistogramaRopa(r.muestras,exclusiones)}
+            elif self.operativo:
                 from .experimentos import Identificador
                 modelos = {"histograma":Identificador(r.muestras,{"metodo":"histograma"},REPO)}
             else:
@@ -253,7 +257,11 @@ class BancoVision:
         candidato = None
         motivo = "sin_galeria"
         if self.identificador is not None:
-            distancias = [self.identificador.distancia(recortar(frame,caja)) for caja in cajas]
+            if getattr(self.identificador,'metodo',None) == 'histograma_ropa':
+                mascara = self.identificador.mascara(frame)
+                distancias = [self.identificador.distancia(recortar(frame,caja),recortar(mascara,caja)) for caja in cajas]
+            else:
+                distancias = [self.identificador.distancia(recortar(frame,caja)) for caja in cajas]
             candidato,motivo = resolver(distancias,self.args.umbral,self.args.margen)
         self.objetivo_valido = candidato is not None
         # La persona permanece a 1,5 m durante la cuenta atras; no medir el giro.
@@ -297,7 +305,8 @@ class BancoVision:
             guardar_json(self.ruta_video.with_suffix(".captura.json"),self.registros)
             if r.estado == "procesando":
                 try:
-                    muestras,self.extraccion = extraer(self.ruta_video,self.registros,grupos=3 if self.usa_aruco else 1)
+                    muestras,self.extraccion = extraer(self.ruta_video,self.registros,grupos=3 if self.usa_aruco else 1,
+                        excluir_tarjeta=getattr(self.args,"perfil_histograma","clasico")=="ropa")
                 except ValueError as error:
                     self.sesion.fallar(str(error))
                     muestras = []
@@ -499,6 +508,7 @@ def main():
     parser.add_argument("--camara",type=int,default=0)
     parser.add_argument("--giro-camara",type=int,choices=(0,*GIROS_CAMARA),default=0,
                         help="Rotacion horaria de imagen en grados antes de detectar y transmitir")
+    parser.add_argument("--perfil-histograma", choices=("clasico","ropa"), default="clasico")
     parser.add_argument("--calibracion-aruco", type=Path)
     parser.add_argument("--aruco-lado-m", type=float, default=.18)
     parser.add_argument("--aruco-id", type=int, choices=range(50), default=0)

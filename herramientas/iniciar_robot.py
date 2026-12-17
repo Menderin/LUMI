@@ -79,6 +79,7 @@ def main():
     p.add_argument('--camara',type=int,default=0)
     p.add_argument('--giro-camara',type=int,choices=(0,90,180,270),default=0,
                    help='Rotacion horaria de la imagen antes de detectar y transmitir')
+    p.add_argument('--perfil-histograma',choices=('clasico','ropa'),default='clasico')
     p.add_argument('--calibracion-aruco',type=Path)
     p.add_argument('--aruco-lado-m',type=float,default=.18)
     p.add_argument('--aruco-id',type=int,choices=range(50),default=0)
@@ -117,7 +118,7 @@ def main():
     comandos=[['software.control.supervisor_operativo','--perfil',args.perfil,'--limite',str(args.limite)],
               ['software.comunicacion.puente_operativo','--perfil',args.perfil],
               ['software.percepcion.servidor_movil','--ros-operativo','--host','0.0.0.0','--camara',str(args.camara),'--sin-preparar-red']]
-    comandos[2] += ['--giro-camara', str(args.giro_camara)]
+    comandos[2] += ['--giro-camara', str(args.giro_camara),'--perfil-histograma',args.perfil_histograma]
     if args.calibracion_aruco:
         comandos[2] += ['--calibracion-aruco',str(args.calibracion_aruco),'--aruco-lado-m',str(args.aruco_lado_m),'--aruco-id',str(args.aruco_id)]
     if args.ensayo_elevado:comandos[0].append('--ensayo-elevado')

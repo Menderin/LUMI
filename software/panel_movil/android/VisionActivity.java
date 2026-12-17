@@ -337,6 +337,7 @@ public class VisionActivity extends Activity {
             if(robotOperational){detail.setText(detail.getText().toString().replace("Movimiento restringido","Control ROS"));
                 JSONObject ctrl=state.optJSONObject("control");
                 detail.append("\n"+(ctrl==null?"Sin supervisor":ctrl.optString("modo","detenido")));}}
+        detail.append("\nHistograma: "+state.optString("perfil_histograma","clasico"));
         videoVisibility();buttons();
     }
     private void videoVisibility(){
