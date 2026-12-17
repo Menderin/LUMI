@@ -24,7 +24,10 @@ final class NativeWebRtc {
     private volatile boolean starting,sent;
     private volatile String state="Desconectado",session="";
     private Signaling signaling;
-    private volatile int videoWidth=640,videoHeight=480;
+    private volatile int videoWidth=480,videoHeight=640;
+    private Runnable sizeListener;
+    void setSizeListener(Runnable listener){sizeListener=listener;}
+    float aspectRatio(){return videoWidth/(float)videoHeight;}
 
     NativeWebRtc(Context context){
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context)
@@ -107,7 +110,7 @@ final class NativeWebRtc {
                     long now=SystemClock.elapsedRealtime();lastFrame=now;state="Conectado";starting=false;
                     synchronized(frames){frames.record(Long.toString(frame.getTimestampNs()),now);}
                     int width=frame.getRotatedWidth(),height=frame.getRotatedHeight();
-                    if(width!=videoWidth||height!=videoHeight){videoWidth=width;videoHeight=height;renderer.post(()->fit());}
+                    if(width!=videoWidth||height!=videoHeight){videoWidth=width;videoHeight=height;renderer.post(()->{if(sizeListener!=null)sizeListener.run();fit();});}
                     renderer.onFrame(frame);
                 });
             }

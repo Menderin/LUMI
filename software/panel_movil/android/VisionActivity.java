@@ -28,7 +28,16 @@ public class VisionActivity extends Activity {
     private boolean busy, reviewMode, enrollmentOpen, reviewSeen;
     private TextView status, detail, notice;
     private Button connect, enroll, capture, confirm, repeat, cancel, follow, review;
-    private LinearLayout enrollment;
+    private LinearLayout enrollment, drawer, viewPanel, controlPanel, automaticPanel;
+    private TextView summary, connectionLabel, stopNotice, enrollmentHint;
+    private Button selectPerson, manualTab, automaticTab;
+    private String openPanel="";
+    private boolean manualMode;
+    private View diagnostics;
+    private VideoWorkspace workspace;
+    private View navigationPane;
+    private LinearLayout modeTabs;
+    private Button panelClose;
     private JSONArray paginasRevision;
     private int paginaRevision;
     private Button siguienteRevision;
@@ -60,68 +69,58 @@ public class VisionActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().setStatusBarColor(LumiUi.BG);getWindow().setNavigationBarColor(LumiUi.BG);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         base=getPreferences(0).getString("nuc_url",base);
-        LinearLayout root=new LinearLayout(this);
-        root.setBackgroundColor(0xff112220);
-        setContentView(root);
+        VideoWorkspace root=new VideoWorkspace(this);workspace=root;
+        root.setBackgroundColor(LumiUi.BG);setContentView(root);
         root.setOnApplyWindowInsetsListener((view,insets)->{
             view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
-                            insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
-            return insets;
-        });
-        root.requestApplyInsets();
-        LinearLayout camera=new LinearLayout(this);
-        camera.setOrientation(1); camera.setPadding(dp(12),dp(8),dp(12),dp(8));
-        root.addView(camera,new LinearLayout.LayoutParams(0,-1,1));
-        label(camera,"LUMI · VISIÓN DEL NUC",18,0xffb7ead5);
-        rtcMode=getPreferences(0).getBoolean("webrtc",true);
-        rtc=new NativeWebRtc(this);
-        video=new SnapshotView();
-        FrameLayout viewport=new FrameLayout(this);
+                insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;
+        });root.requestApplyInsets();
+        ScrollView infoScroll=new ScrollView(this);root.addView(infoScroll,new LinearLayout.LayoutParams(0,-1));
+        LinearLayout information=new LinearLayout(this);information.setOrientation(1);
+        information.setPadding(dp(12),dp(8),dp(12),dp(8));infoScroll.addView(information);
+        TextView brand=label(information,"LUMI",20,LumiUi.BLUE);brand.setTypeface(null,Typeface.BOLD);
+        connectionLabel=label(information,"Sin conexión",14,LumiUi.MUTED);
+        LinearLayout camera=new LinearLayout(this);camera.setOrientation(1);
+        root.addView(camera,new LinearLayout.LayoutParams(0,-1));
+        rtcMode=getPreferences(0).getBoolean("webrtc",true);rtc=new NativeWebRtc(this);video=new SnapshotView();
+        rtc.setSizeListener(()->{if(!selecting&&!reviewMode)workspace.setAspect(rtc.aspectRatio());});
+        FrameLayout viewport=new FrameLayout(this);viewport.setBackgroundColor(0xff101b24);
         viewport.addView(rtc.view(),new FrameLayout.LayoutParams(-1,-1));
-        viewport.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->rtc.fit());
-        viewport.addView(video,new FrameLayout.LayoutParams(-1,-1));
-        LinearLayout cameraContent=new LinearLayout(this);
-        camera.addView(cameraContent,new LinearLayout.LayoutParams(-1,0,1));
-        cameraContent.addView(viewport,new LinearLayout.LayoutParams(0,-1,58));
-        videoVisibility();
+        viewport.addOnLayoutChangeListener((w,l,t,r,b,ol,ot,or,ob)->rtc.fit());
+        viewport.addView(video,new FrameLayout.LayoutParams(-1,-1));camera.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
+        summary=label(information,"Conéctate al robot para ver la cámara",18,LumiUi.INK);
+        notice=label(information,"",14,LumiUi.AMBER);notice.setVisibility(View.GONE);
+        stopNotice=label(information,"",14,LumiUi.RED);stopNotice.setVisibility(View.GONE);
 
-        LinearLayout telemetry=new LinearLayout(this);
-        telemetry.setOrientation(LinearLayout.VERTICAL);
-        telemetry.setPadding(dp(8),dp(4),0,0);
-        cameraContent.addView(telemetry,new LinearLayout.LayoutParams(0,-1,42));
-        ScrollView telemetryScroll=new ScrollView(this);
-        telemetry.addView(telemetryScroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout messages=new LinearLayout(this);
-        messages.setOrientation(LinearLayout.VERTICAL);
-        telemetryScroll.addView(messages);
-        status=label(messages,"Conecta el móvil al Wi-Fi del NUC",15,0xfff0faf6);
-        detail=label(messages,"Control deshabilitado hasta conectar",13,0xffb7ead5);
-        notice=label(messages,"",14,0xfff4ce8c);
-        Button globalStop=button(telemetry,"DETENER ROBOT");globalStop.setTextColor(0xffa51c30);
-        globalStop.setOnClickListener(v->{if(robotControls!=null)robotControls.stop();});
-        ScrollView scroll=new ScrollView(this);
-        root.addView(scroll,new LinearLayout.LayoutParams(dp(248),-1));
-        LinearLayout menu=new LinearLayout(this);
-        menu.setOrientation(1); menu.setPadding(dp(12),dp(8),dp(12),dp(8));
-        menu.setBackgroundColor(0xffeef6f2); scroll.addView(menu);
-        String version="LUMI";
-        try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
-        catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
-        label(menu,"Laboratorio · "+version,17,0xff112220);
-        button(menu,"Elegir Wi-Fi del NUC").setOnClickListener(v->{
-            disconnect(); startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
-        });
-        connect=button(menu,"Conectar al NUC");
-        connect.setOnClickListener(v->{if(connected) disconnect(); else connect();});
-        button(menu,"Dirección del NUC").setOnClickListener(v->address());
-        videoMode=button(menu,rtcMode?"Vídeo: WebRTC":"Vídeo: JPEG");
-        videoMode.setOnClickListener(v->{
-            disconnect();rtcMode=!rtcMode;
-            getPreferences(0).edit().putBoolean("webrtc",rtcMode).apply();
-            videoMode.setText(rtcMode?"Vídeo: WebRTC":"Vídeo: JPEG");videoVisibility();
-            notice.setText("Pulsa Conectar para probar "+(rtcMode?"WebRTC":"JPEG"));
-        });
+        drawer=new LinearLayout(this);drawer.setOrientation(1);drawer.setBackgroundColor(LumiUi.WHITE);
+        drawer.setPadding(dp(12),dp(6),dp(12),dp(6));drawer.setVisibility(View.GONE);
+        panelClose=LumiUi.button(this,drawer,"Cerrar panel","close");panelClose.setOnClickListener(w->showPanel(""));
+        ScrollView drawerScroll=new ScrollView(this);drawer.addView(drawerScroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout contents=new LinearLayout(this);contents.setOrientation(1);drawerScroll.addView(contents);
+        viewPanel=new LinearLayout(this);viewPanel.setOrientation(1);contents.addView(viewPanel);
+        label(viewPanel,"Ver tu robot",20,LumiUi.INK);
+        LumiUi.button(this,viewPanel,"Elegir Wi-Fi","wifi").setOnClickListener(w->{disconnect();startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));});
+        connect=button(viewPanel,"Conectar al robot");connect.setOnClickListener(w->{if(connected)disconnect();else connect();});
+        Button settings=button(viewPanel,"Ajustes de conexión");
+        LinearLayout settingsPanel=new LinearLayout(this);settingsPanel.setOrientation(1);settingsPanel.setVisibility(View.GONE);viewPanel.addView(settingsPanel);
+        settings.setOnClickListener(w->settingsPanel.setVisibility(settingsPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        button(settingsPanel,"Dirección del NUC").setOnClickListener(w->address());
+        videoMode=button(settingsPanel,rtcMode?"Vídeo: WebRTC":"Vídeo: JPEG");
+        videoMode.setOnClickListener(w->{disconnect();rtcMode=!rtcMode;getPreferences(0).edit().putBoolean("webrtc",rtcMode).apply();
+            videoMode.setText(rtcMode?"Vídeo: WebRTC":"Vídeo: JPEG");videoVisibility();showNotice("Pulsa Conectar para usar "+(rtcMode?"WebRTC":"JPEG"));refreshNotice();});
+        Button details=button(viewPanel,"Detalles técnicos");
+        LinearLayout messages=new LinearLayout(this);messages.setOrientation(1);messages.setVisibility(View.GONE);viewPanel.addView(messages);diagnostics=messages;
+        details.setOnClickListener(w->diagnostics.setVisibility(diagnostics.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        status=label(messages,"Sin conexión",14,LumiUi.INK);detail=label(messages,"",14,LumiUi.MUTED);
+        controlPanel=new LinearLayout(this);controlPanel.setOrientation(1);contents.addView(controlPanel);
+        LinearLayout tabs=new LinearLayout(this);modeTabs=tabs;controlPanel.addView(tabs);
+        manualTab=button(tabs,"Manual");automaticTab=button(tabs,"Auto");automaticTab.setContentDescription("Modo automático");
+        manualTab.setOnClickListener(w->chooseControlMode(true));automaticTab.setOnClickListener(w->chooseControlMode(false));
+        automaticPanel=new LinearLayout(this);automaticPanel.setOrientation(1);controlPanel.addView(automaticPanel);
+        LinearLayout menu=automaticPanel;
         enroll=button(menu,"Enrolar persona");
         enroll.setOnClickListener(v->{
             enrollmentOpen=!enrollmentOpen;
@@ -130,8 +129,8 @@ public class VisionActivity extends Activity {
         });
         enrollment=new LinearLayout(this); enrollment.setOrientation(1);
         menu.addView(enrollment); enrollment.setVisibility(View.GONE);
-        label(enrollment,"1. Selecciona tu recuadro\n2. Sigue la cuenta de preparacion\n3. Sigue las zonas; revisa y confirma",14,0xff183f35);
-        button(enrollment,"Seleccionar por número").setOnClickListener(v->choosePerson());
+        enrollmentHint=label(enrollment,"Selecciona tu recuadro y sigue las instrucciones de captura.",14,LumiUi.MUTED);
+        selectPerson=button(enrollment,"Seleccionar por número");selectPerson.setOnClickListener(v->choosePerson());
         capture=button(enrollment,"Comenzar captura"); capture.setOnClickListener(v->action("capturar"));
         review=button(enrollment,"Ver recortes"); review.setOnClickListener(v->toggleReview());
         siguienteRevision=button(enrollment,"Siguiente pagina de recortes");
@@ -141,8 +140,8 @@ public class VisionActivity extends Activity {
                 paginaRevision++;
                 video.show(decode(paginasRevision.getJSONObject(paginaRevision)),null);
                 reviewSeen=paginaRevision==paginasRevision.length()-1;
-                notice.setText("Pagina "+(paginaRevision+1)+" / "+paginasRevision.length());buttons();
-            }catch(Exception error){notice.setText(error.getMessage());}
+                showNotice("Pagina "+(paginaRevision+1)+" / "+paginasRevision.length());buttons();
+            }catch(Exception error){showNotice(error.getMessage());}
         });
         confirm=button(enrollment,"Confirmar enrolamiento"); confirm.setOnClickListener(v->action("confirmar"));
         repeat=button(enrollment,"Nuevo enrolamiento"); repeat.setOnClickListener(v->action("repetir"));
@@ -151,15 +150,56 @@ public class VisionActivity extends Activity {
         follow.setOnClickListener(v->{String accion=robotOperational&&phase.equals("siguiendo")?"rearmar":phase.equals("perdido")?"reanudar":"iniciar_seguimiento";
             if(robotOperational && robotControls!=null)robotControls.follow(accion);
             else action(accion);});
-        robotControls=new RobotControls(this,menu,messages,new RobotControls.Transport(){
+        robotControls=new RobotControls(this,controlPanel,messages,stopNotice,new RobotControls.Transport(){
             public JSONObject request(String path,JSONObject body)throws Exception{
                 return VisionActivity.this.request(path,body,wifi,base);
             }
             public boolean ready(){return connected&&foreground&&!phase.equals("reconectando")&&!phase.equals("conectando");}
             public boolean videoFresh(){return rtcMode?rtc.fresh():SystemClock.elapsedRealtime()-lastJpegFrame<500;}
         });
-        buttons();
+        LinearLayout rail=new LinearLayout(this);rail.setOrientation(1);rail.setPadding(dp(8),dp(6),dp(8),dp(6));
+        rail.setBackgroundColor(LumiUi.WHITE);root.addView(rail,new LinearLayout.LayoutParams(0,-1));
+        ScrollView railScroll=new ScrollView(this);navigationPane=railScroll;rail.addView(railScroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout navigation=new LinearLayout(this);navigation.setOrientation(1);railScroll.addView(navigation);
+        LumiUi.button(this,navigation,"Ver tu robot","view").setOnClickListener(w->showPanel(openPanel.equals("view")?"":"view"));
+        LumiUi.button(this,navigation,"Controla tu robot","control").setOnClickListener(w->showPanel(openPanel.equals("control")?"":"control"));
+        String version="0.10.13";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
+        label(navigation,"LUMI "+version,14,LumiUi.MUTED);
+        rail.addView(drawer,new LinearLayout.LayoutParams(-1,0,1));
+        Button globalStop=LumiUi.button(this,rail,"Detener robot","stop");globalStop.setTextColor(LumiUi.WHITE);
+        globalStop.setBackgroundTintList(android.content.res.ColorStateList.valueOf(LumiUi.RED));
+        globalStop.setOnClickListener(w->robotControls.stop());
+        renderMode();videoVisibility();buttons();
     }
+
+    private void showPanel(String name){
+        if(panelClose.getParent()!=null)((ViewGroup)panelClose.getParent()).removeView(panelClose);
+        if(name.equals("control")){
+            panelClose.setText("");panelClose.setContentDescription("Cerrar panel");
+            modeTabs.addView(panelClose,0,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        }else{
+            panelClose.setText("Cerrar panel");drawer.addView(panelClose,0,new LinearLayout.LayoutParams(-1,-2));
+        }
+        openPanel=name;drawer.setVisibility(name.isEmpty()?View.GONE:View.VISIBLE);
+        navigationPane.setVisibility(name.isEmpty()?View.VISIBLE:View.GONE);
+        viewPanel.setVisibility(name.equals("view")?View.VISIBLE:View.GONE);
+        controlPanel.setVisibility(name.equals("control")?View.VISIBLE:View.GONE);
+        if(!name.equals("control")&&robotControls!=null)robotControls.hideManualGesture();
+    }
+    private void chooseControlMode(boolean manual){
+        if(manual==manualMode)return;
+        robotControls.selectMode(manual,()->{manualMode=manual;renderMode();buttons();});
+    }
+    private void renderMode(){
+        automaticPanel.setVisibility(manualMode?View.GONE:View.VISIBLE);
+        robotControls.showManual(manualMode);
+        manualTab.setTypeface(null,manualMode?Typeface.BOLD:Typeface.NORMAL);
+        automaticTab.setTypeface(null,manualMode?Typeface.NORMAL:Typeface.BOLD);
+        manualTab.setSelected(manualMode);automaticTab.setSelected(!manualMode);
+    }
+    private void showNotice(String text){notice.setText(text);refreshNotice();}
+    private void refreshNotice(){notice.setVisibility(notice.length()==0?View.GONE:View.VISIBLE);}
+    @Override public void onBackPressed(){if(!openPanel.isEmpty())showPanel("");else super.onBackPressed();}
 
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView label(LinearLayout parent,String text,int size,int color){
@@ -167,8 +207,7 @@ public class VisionActivity extends Activity {
         t.setPadding(0,dp(4),0,dp(4));parent.addView(t);return t;
     }
     private Button button(LinearLayout parent,String text){
-        Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setMinHeight(dp(48));
-        b.setContentDescription(text);parent.addView(b,new LinearLayout.LayoutParams(-1,-2));return b;
+        return LumiUi.button(this,parent,text,null);
     }
     private Network wifiNetwork(){
         ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
@@ -179,7 +218,7 @@ public class VisionActivity extends Activity {
         return null;
     }
     private void address(){
-        EditText input=new EditText(this);input.setSingleLine();input.setText(base);
+        EditText input=new EditText(this);input.setSingleLine();input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);input.setText(base);
         new AlertDialog.Builder(this).setTitle("Dirección del NUC").setMessage("IP del NUC en su Wi-Fi y puerto 8080")
             .setView(input).setPositiveButton("Guardar",(d,w)->{
                 String candidate=input.getText().toString().trim();
@@ -190,26 +229,27 @@ public class VisionActivity extends Activity {
                         throw new Exception();
                     disconnect();base=candidate;
                     getPreferences(0).edit().putString("nuc_url",base).apply();
-                    notice.setText("Dirección guardada: "+base);
-                }catch(Exception error){notice.setText("Dirección inválida. Ejemplo: http://10.42.0.1:8080");}
+                    showNotice("Dirección guardada: "+base);
+                }catch(Exception error){showNotice("Dirección inválida. Ejemplo: http://10.42.0.1:8080");}
             }).setNegativeButton("Cancelar",null).show();
     }
     private void connect(){
         wifi=wifiNetwork();
-        if(wifi==null){notice.setText("Primero conéctate al Wi-Fi del NUC desde Ajustes.");return;}
+        if(wifi==null){showNotice("Primero conéctate al Wi-Fi del NUC desde Ajustes.");return;}
         if(!rtcMode)wifiPower.acquire(this);
         connected=true; long generation=++epoch;
-        phase="conectando";connect.setText("Desconectar");notice.setText("Conectando a "+base);buttons();
+        connectionLabel.setText("  Conectando…");phase="conectando";connect.setText("Desconectar");showNotice("Conectando a "+base);buttons();
         frames.execute(()->poll(generation));
     }
     private void disconnect(){
         robotOperational=false;
+        if(connectionLabel!=null)connectionLabel.setText("  Sin conexión");
         if(robotControls!=null)robotControls.stop("desconexion_app");
         wifiPower.release();
         if(rtc!=null)rtc.stop();
         connected=false;epoch++;busy=false;reviewMode=false;reviewSeen=false;phase="desconectado";
         if(video!=null){video.clear();videoVisibility();}
-        if(connect!=null){connect.setText("Conectar al NUC");status.setText("Sin conexión");buttons();}
+        if(connect!=null){connect.setText("Conectar al robot");status.setText("Sin conexión");buttons();}
     }
     private JSONObject request(String path,JSONObject body,Network network,String address)throws Exception{
         long requestStart=SystemClock.elapsedRealtime();
@@ -265,8 +305,8 @@ public class VisionActivity extends Activity {
             if(current==null||current.generation!=epoch||!connected)return;
             if(current.error!=null){
                 if(robotControls!=null)robotControls.stop("error_estado_app");
-                phase="reconectando";status.setText("Reconectando al NUC…");
-                notice.setText(current.error+" · Reintentando por Wi-Fi");video.clear();buttons();return;
+                connectionLabel.setText("  Reconectando…");summary.setText("Conexión interrumpida");phase="reconectando";status.setText("Reconectando al NUC…");
+                showNotice(current.error+" · Reintentando por Wi-Fi");video.clear();buttons();refreshNotice();return;
             }
             frameLoadMs=current.loadMs;
             videoFormat=current.snapshot.optString("_formato_video","JPEG/JSON");
@@ -341,9 +381,9 @@ public class VisionActivity extends Activity {
             state.optString("metodo"),state.optDouble("fps"),state.optDouble("procesamiento_ms"),
             displayStats.fps(SystemClock.elapsedRealtime()),frameLoadMs));
         int segundos=(int)Math.ceil(state.optDouble("segundos_restantes"));
-        notice.setText(phase.equals("preparando")?state.optString("mensaje")+" · "+segundos+" s":
+        showNotice(phase.equals("preparando")?state.optString("mensaje")+" · "+segundos+" s":
             phase.equals("enrolando")?state.optString("mensaje")+" · "+segundos+" s restantes":
-            phase.equals("revision")?"Revisa identidad y vistas en TODOS los recortes antes de confirmar.":
+            phase.equals("revision")?(reviewMode?"Recortes: página "+(paginaRevision+1)+" / "+(paginasRevision==null?1:paginasRevision.length()):"Revisa identidad y vistas en todos los recortes antes de confirmar."):
             phase.equals("seleccionando")?"Toca el recuadro de la persona que quieres enrolar.":"");
         if(!phase.equals("revision")){reviewSeen=false;if(reviewMode){reviewMode=false;review.setText("Ver recortes");}}
         if(robotControls!=null){robotControls.update(state);
@@ -351,11 +391,39 @@ public class VisionActivity extends Activity {
                 JSONObject ctrl=state.optJSONObject("control");
                 detail.append("\n"+(ctrl==null?"Sin supervisor":ctrl.optString("modo","detenido")));}}
         detail.append("\nHistograma: "+state.optString("perfil_histograma","clasico"));
-        videoVisibility();buttons();
+        JSONObject retroControl=state.optJSONObject("control");
+        detail.append("\nRetroceso ArUco: "+(retroControl!=null&&retroControl.optBoolean("retroceso_aruco")?"habilitado en NUC":"desactivado"));
+        connectionLabel.setText("  Conectado");
+        JSONObject distance=state.optJSONObject("distancia"),control=state.optJSONObject("control");
+        String readable=phase.equals("perdido")?"Buscando objetivo":phase.equals("siguiendo")?"Siguiendo":
+            phase.equals("listo")?"Listo":phase.equals("enrolando")?"Enrolando":phase.equals("preparando")?"Preparando captura":
+            phase.equals("revision")?"Revisar enrolamiento":phase.equals("seleccionando")?"Selecciona una persona":"Detenido";
+        if(control!=null && "manual".equals(control.optString("modo")))readable="Control manual";
+        else if(phase.equals("siguiendo") && control!=null && !"seguimiento".equals(control.optString("modo")))readable="Seguimiento pausado";
+        String measurement=distance==null?"Sin medida de distancia":distance.optBoolean("distancia_m_valida")?
+            String.format(java.util.Locale.getDefault(),"%.2f m",distance.optDouble("distancia_m")):
+            "Sin distancia: "+distance.optString("motivo_distancia","sin medida").replace('_',' ');
+        if(control!=null && control.optBoolean("retroceso_activo") && control.optInt("izquierda")<0 && control.optInt("derecha")<0){
+            readable="Retroceso por proximidad";
+            JSONObject proximity=distance==null?null:distance.optJSONObject("aruco_proximidad");
+            if(proximity!=null && proximity.optBoolean("valida"))measurement=String.format(java.util.Locale.getDefault(),"ArUco: %.2f m",proximity.optDouble("distancia_m"));
+        }
+        summary.setText(readable+"  ·  "+measurement);
+        String alert=notice.getText().toString();
+        if(control!=null){
+            if(control.optBoolean("ensayo_elevado"))alert+=(alert.isEmpty()?"":"\n")+"Ensayo: ruedas elevadas";
+            String reason=control.optString("motivo","");
+            if(!reason.isEmpty()&&!reason.equals("operador")&&!reason.equals("parada")&&!reason.equals("ninguno")&&
+               !reason.equals("none")&&!reason.equals("manual_vigente")&&!reason.equals("seguimiento_vigente"))
+                alert+=(alert.isEmpty()?"":"\n")+control.optString("intencion","Detenido")+": "+reason.replace('_',' ');
+        }
+        if(!state.isNull("error"))alert+=(alert.isEmpty()?"":"\n")+state.optString("error");
+        showNotice(alert);refreshNotice();videoVisibility();buttons();
     }
     private void videoVisibility(){
         if(rtc==null||video==null)return;
         boolean live=rtcMode&&!selecting&&!reviewMode;
+        if(live)workspace.setAspect(rtc.aspectRatio());
         rtc.visible(live);video.setVisibility(live?View.GONE:View.VISIBLE);
     }
     private void startRtc(){
@@ -375,6 +443,15 @@ public class VisionActivity extends Activity {
         siguienteRevision.setVisibility(reviewMode?View.VISIBLE:View.GONE);
         siguienteRevision.setEnabled(ready&&reviewMode&&paginasRevision!=null&&paginaRevision+1<paginasRevision.length());
         repeat.setEnabled(ready);cancel.setEnabled(ready);
+        enrollmentHint.setVisibility(selecting?View.VISIBLE:View.GONE);
+        selectPerson.setVisibility(selecting?View.VISIBLE:View.GONE);
+        capture.setVisibility(phase.equals("seleccionado")?View.VISIBLE:View.GONE);
+        review.setVisibility(phase.equals("revision")?View.VISIBLE:View.GONE);
+        confirm.setVisibility(phase.equals("revision")?View.VISIBLE:View.GONE);
+        repeat.setVisibility((phase.equals("fallo")||phase.equals("revision")||phase.equals("listo")||phase.equals("perdido"))?View.VISIBLE:View.GONE);
+        cancel.setVisibility((selecting||phase.equals("preparando")||phase.equals("enrolando")||phase.equals("revision"))?View.VISIBLE:View.GONE);
+        follow.setVisibility((phase.equals("listo")||phase.equals("perdido")||phase.equals("siguiendo"))?View.VISIBLE:View.GONE);
+        refreshNotice();
         follow.setEnabled(ready&&(phase.equals("listo")||phase.equals("perdido")||
             (phase.equals("siguiendo")&&robotOperational&&robotControls!=null&&robotControls.puedeRearmarSeguimiento())));
         follow.setText(robotOperational?((phase.equals("perdido")||phase.equals("siguiendo"))?"Reanudar seguimiento del robot":"Iniciar seguimiento del robot"):
@@ -383,23 +460,23 @@ public class VisionActivity extends Activity {
     private void choosePerson(){
         if(!connected||busy||video.snapshot==null||reviewMode||
             (!phase.equals("seleccionando")&&!phase.equals("seleccionado"))){
-            notice.setText("Pulsa Enrolar y espera los recuadros de la cámara.");return;
+            showNotice("Pulsa Enrolar y espera los recuadros de la cámara.");return;
         }
         final JSONObject image=video.snapshot;
         JSONArray boxes=image.optJSONArray("cajas");
-        if(boxes==null||boxes.length()==0){notice.setText("Todavía no hay personas detectadas.");return;}
+        if(boxes==null||boxes.length()==0){showNotice("Todavía no hay personas detectadas.");return;}
         String[] labels=new String[boxes.length()];
         for(int i=0;i<labels.length;i++)labels[i]="Persona "+(i+1);
         new AlertDialog.Builder(this).setTitle("Persona en esta imagen").setItems(labels,(d,index)->{
             try{JSONObject body=new JSONObject();body.put("frame_id",image.getString("frame_id"));
                 body.put("candidato",index);send("/api/vision/seleccionar",body);
-            }catch(JSONException error){notice.setText("Espera una nueva imagen.");}
+            }catch(JSONException error){showNotice("Espera una nueva imagen.");}
         }).setNegativeButton("Cancelar",null).show();
     }
     private void action(String name){
         if(robotControls!=null)robotControls.cancelarRecuperacion();
         try{JSONObject body=new JSONObject();body.put("accion",name);send("/api/enrolamiento",body);}
-        catch(JSONException error){notice.setText(error.getMessage());}
+        catch(JSONException error){showNotice(error.getMessage());}
     }
     private void send(String path,JSONObject body){
         if(!connected || busy)return;
@@ -409,7 +486,7 @@ public class VisionActivity extends Activity {
             try{request(path,body,network,address);}catch(Exception error){failure=error.getMessage();}
             final String result=failure;
             ui.post(()->{if(generation!=epoch)return;busy=false;buttons();
-                if(result!=null){notice.setText(result);Toast.makeText(this,result,Toast.LENGTH_LONG).show();}});
+                if(result!=null){showNotice(result);Toast.makeText(this,result,Toast.LENGTH_LONG).show();}});
         });
     }
     private void toggleReview(){
@@ -424,7 +501,7 @@ public class VisionActivity extends Activity {
                     paginasRevision=image.optJSONArray("paginas");paginaRevision=0;
                     reviewSeen=paginasRevision==null||paginasRevision.length()<=1;
                     videoVisibility();video.show(bitmap,null);review.setText("Volver a cámara");buttons();});
-            }catch(Exception error){ui.post(()->{if(generation!=epoch)return;busy=false;buttons();notice.setText(error.getMessage());});}
+            }catch(Exception error){ui.post(()->{if(generation!=epoch)return;busy=false;buttons();showNotice(error.getMessage());});}
         });
     }
     @Override protected void onResume(){super.onResume();foreground=true;if(robotControls!=null)robotControls.resume();}
@@ -438,7 +515,8 @@ public class VisionActivity extends Activity {
         SnapshotView(){super(VisionActivity.this);setBackgroundColor(0xff081412);
             setContentDescription("Cámara del NUC. Toca un recuadro para seleccionar a la persona.");}
         void clear(){bitmap=null;snapshot=null;displayStats.reset();invalidate();}
-        void show(Bitmap b,JSONObject data){bitmap=b;snapshot=data;invalidate();}
+        void show(Bitmap b,JSONObject data){bitmap=b;snapshot=data;
+            if(b!=null&&(!rtcMode||selecting||reviewMode))workspace.setAspect(b.getWidth()/(float)b.getHeight());invalidate();}
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);if(bitmap==null)return;
             FrameMapping map=new FrameMapping(bitmap.getWidth(),bitmap.getHeight(),getWidth(),getHeight());
@@ -472,15 +550,15 @@ public class VisionActivity extends Activity {
             if(boxes!=null)for(int i=0;i<boxes.length();i++){
                 JSONArray b=boxes.optJSONArray(i);if(b==null)continue;
                 if(point[0]>=b.optDouble(0)&&point[0]<=b.optDouble(2)&&point[1]>=b.optDouble(1)&&point[1]<=b.optDouble(3)){
-                    if(chosen!=-1){notice.setText("Recuadros superpuestos: separa a las personas antes de seleccionar.");return true;}
+                    if(chosen!=-1){showNotice("Recuadros superpuestos: separa a las personas antes de seleccionar.");return true;}
                     chosen=i;
                 }
             }
-            if(chosen<0){notice.setText("Toca dentro de un recuadro.");return true;}
+            if(chosen<0){showNotice("Toca dentro de un recuadro.");return true;}
             try{
                 JSONObject body=new JSONObject();body.put("frame_id",snapshot.getString("frame_id"));body.put("candidato",chosen);
                 send("/api/vision/seleccionar",body);
-            }catch(JSONException error){notice.setText("Espera la siguiente imagen e inténtalo otra vez.");}
+            }catch(JSONException error){showNotice("Espera la siguiente imagen e inténtalo otra vez.");}
             return true;
         }
         @Override public boolean performClick(){super.performClick();return true;}

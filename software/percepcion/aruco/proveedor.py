@@ -32,6 +32,10 @@ class DistanciaAruco(DistanciaVisual):
         super().reiniciar()
         self.origen = 'aruco'
         self.esquinas = None
+        from collections import deque
+        self.marcador_vinculado = False
+        self.historial_proximidad = deque(maxlen=3)
+        self.proximidad = {'valida':False}
         self.mensaje = 'ArUco: calibracion optica cargada; mantener tarjeta visible'
 
     def iniciar(self, *args):
@@ -53,6 +57,30 @@ class DistanciaAruco(DistanciaVisual):
         self.esquinas = None
         corners, ids, _ = self.detector.detectMarkers(frame)
         indices = [] if ids is None else np.flatnonzero(ids.reshape(-1)==self.marker_id).tolist()
+        # Independent channel: it never changes histogram identity or normal distance validity.
+        self.proximidad = {'valida':False}
+        cercana = None
+        if len(indices)==1:
+            c = corners[indices[0]]
+            puntos = c.reshape(4,2)
+            lado = np.linalg.norm(np.roll(puntos,-1,axis=0)-puntos,axis=1).min()
+            completa = (puntos[:,0].min()>=3 and puntos[:,1].min()>=3 and
+                        puntos[:,0].max()<medidas[0]-3 and puntos[:,1].max()<medidas[1]-3)
+            if completa and lado>=20:
+                cercana = pose(c,self.lado_m,self.k,self.dist)
+                if cercana and galeria and objetivo is not None and asociar(c,cajas,objetivo):
+                    self.marcador_vinculado = True
+        if cercana and self.marcador_vinculado and galeria:
+            actual = cercana['distancia_tarjeta_m']
+            if self.historial_proximidad and abs(actual-self.historial_proximidad[-1])/self.historial_proximidad[-1]>.25:
+                self.historial_proximidad.clear()
+            self.historial_proximidad.append(actual)
+            if len(self.historial_proximidad)==3:
+                self.proximidad = dict(valida=True,vinculado=True,marker_id=self.marker_id,
+                    galeria=galeria,calibracion_id=self.id,
+                    distancia_m=statistics.median(self.historial_proximidad),distancia_instantanea_m=actual)
+        else:
+            self.historial_proximidad.clear()
         motivo = 'sin_identidad_inequivoca'
         medida = None
         if objetivo is not None:
@@ -69,7 +97,7 @@ class DistanciaAruco(DistanciaVisual):
                 elif borde or min_lado < 20:
                     motivo = 'esquinas_al_borde_o_marcador_pequeno'
                 else:
-                    medida = pose(c,self.lado_m,self.k,self.dist)
+                    medida = cercana
                     motivo = 'pose_rechazada'
         if medida:
             actual = medida['distancia_tarjeta_m']
@@ -91,6 +119,7 @@ class DistanciaAruco(DistanciaVisual):
 
     def estado(self):
         return {**super().estado(), 'fuente_distancia':'aruco', 'calibracion_disponible':True,
+                'aruco_proximidad':dict(self.proximidad),
                 'marker_id':self.marker_id, 'marker_lado_m':self.lado_m,
                 'esquinas':self.esquinas, 'sha256_calibracion':self.hash_calibracion,
                 'referencia_distancia':'lente-centro_tarjeta'}

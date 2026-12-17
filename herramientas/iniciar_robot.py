@@ -83,6 +83,7 @@ def main():
     p.add_argument('--calibracion-aruco',type=Path)
     p.add_argument('--aruco-lado-m',type=float,default=.18)
     p.add_argument('--aruco-id',type=int,choices=range(50),default=0)
+    p.add_argument('--retroceso-aruco',action='store_true',help='Ensayo de retroceso cercano, requiere calibracion ArUco')
     p.add_argument('--limite',type=int,default=1000)
     p.add_argument('--parametros')
     p.add_argument('--sin-webrtc',action='store_true')
@@ -92,6 +93,7 @@ def main():
     red.add_argument('--sin-preparar-red',dest='preparar_red',action='store_false',help='Omitir reparacion solo para diagnostico')
     p.set_defaults(preparar_red=True)
     args=p.parse_args()
+    if args.retroceso_aruco and not args.calibracion_aruco:p.error('--retroceso-aruco requiere --calibracion-aruco')
     if not 1<=args.limite<=1000:p.error('Limite de duty 1..1000')
     if args.ensayo_elevado and args.perfil!='potencia':p.error('Ensayo elevado requiere perfil potencia')
     requeridos=['rclpy','cv2','openvino','yaml']+([] if args.sin_webrtc else ['aiortc'])
@@ -122,6 +124,7 @@ def main():
     if args.calibracion_aruco:
         comandos[2] += ['--calibracion-aruco',str(args.calibracion_aruco),'--aruco-lado-m',str(args.aruco_lado_m),'--aruco-id',str(args.aruco_id)]
     if args.ensayo_elevado:comandos[0].append('--ensayo-elevado')
+    if args.retroceso_aruco:comandos[0].append('--retroceso-aruco')
     if args.puerto:comandos[1]+=['--puerto',args.puerto]
     if not args.sin_webrtc:comandos[2].append('--webrtc')
     if args.parametros:comandos[2]+=['--parametros',args.parametros]

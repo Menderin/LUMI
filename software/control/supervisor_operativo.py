@@ -11,10 +11,11 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--perfil',choices=('simulacion','seco','potencia'),default='simulacion')
     p.add_argument('--limite',type=int,default=600)
+    p.add_argument('--retroceso-aruco',action='store_true',help='Ensayo optativo: retroceso por debajo de1,2m, maximo2s al60 por ciento')
     p.add_argument('--ensayo-elevado',action='store_true',help='Solo ruedas elevadas: permite ensayar tras calibrar, sin aprobar validacion en suelo')
     args=p.parse_args()
     if args.ensayo_elevado and args.perfil!='potencia':p.error('Ensayo elevado requiere --perfil potencia')
-    control=ControlOperativo(args.perfil,args.limite,ensayo_elevado=args.ensayo_elevado)
+    control=ControlOperativo(args.perfil,args.limite,ensayo_elevado=args.ensayo_elevado,retroceso_aruco=args.retroceso_aruco)
     import rclpy
     from std_msgs.msg import String
     from rclpy.qos import QoSProfile

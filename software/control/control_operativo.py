@@ -9,12 +9,15 @@ def entero(v, lo, hi):
 
 
 class ControlOperativo:
-    def __init__(self, perfil='simulacion', limite=600, *, ensayo_elevado=False):
+    def __init__(self, perfil='simulacion', limite=600, *, ensayo_elevado=False, retroceso_aruco=False):
         if perfil not in ('simulacion','seco','potencia') or not entero(limite,1,1000):
             raise ValueError('Perfil/limite invalido')
         if type(ensayo_elevado) is not bool or (ensayo_elevado and perfil!='potencia'):
             raise ValueError('Ensayo elevado requiere perfil potencia explicito')
         self.ensayo_elevado=ensayo_elevado
+        if type(retroceso_aruco) is not bool: raise ValueError('Retroceso ArUco debe ser booleano')
+        self.retroceso_aruco=retroceso_aruco
+        self.retroceso_desde=None
         self.intencion='Detenido'
         self.pedido=(0,0)
         self.perfil, self.limite = perfil, limite
@@ -52,9 +55,22 @@ class ControlOperativo:
         self.gesto = None
         self.avanzando = False
         self.direccion.actualizar(None,1)
+        self.retroceso_desde=None
         self.motivo = motivo
         self.intencion='Detenido'
         self.pedido=(0,0)
+
+    def proximidad_retroceso(self, o, *, espera=False):
+        if not self.retroceso_aruco or o.get('fuente_distancia')!='aruco': return False
+        if o.get('estado') not in ('siguiendo','perdido'): return False
+        p=o.get('aruco_proximidad')
+        if not isinstance(p,dict) or p.get('valida') is not True or p.get('vinculado') is not True: return False
+        if not o.get('galeria') or p.get('galeria')!=o['galeria']: return False
+        if not o.get('calibracion_id') or p.get('calibracion_id')!=o['calibracion_id']: return False
+        if not entero(p.get('marker_id'),0,49) or not entero(o.get('marker_id'),0,49) or p['marker_id']!=o['marker_id']: return False
+        valores=(p.get('distancia_m'),p.get('distancia_instantanea_m'))
+        umbral=1.5 if espera else (1.3 if self.retroceso_desde is not None else 1.2)
+        return all(type(x) in (int,float) and math.isfinite(x) and .3<=x<umbral for x in valores)
 
     def observar(self, d, ahora_ns, ahora):
         try:
@@ -89,8 +105,9 @@ class ControlOperativo:
                 self.parar('enrolamiento_o_calibracion')
                 self.modo='detenido'
             elif self.modo == 'seguimiento' and (not d['identidad_valida'] or d.get('estado') != 'siguiendo'):
-                self.parar('objetivo_perdido_o_ambiguo')
-                self.modo='perdido'
+                if not (self.habilitado and not d['identidad_valida'] and self.proximidad_retroceso(d,espera=True)):
+                    self.parar('objetivo_perdido_o_ambiguo')
+                    self.modo='perdido'
         except (ValueError,TypeError,KeyError) as e:
             self.obs=None
             self.parar(str(e))
@@ -205,9 +222,32 @@ class ControlOperativo:
                     self.intencion='Mando manual' if i or r else 'Manual listo'
             elif self.modo=='seguimiento':
                 o=self.obs
-                if not o['identidad_valida'] or o.get('estado')!='siguiendo':
-                    self.parar('objetivo_perdido'); self.modo='perdido'
+                if self.proximidad_retroceso(o):
+                    if self.perfil=='potencia' and not self.ensayo_elevado and o.get('distancia_validada') is not True:
+                        self.motivo='validacion_distancia_pendiente'
+                        self.intencion='Detener: falta validacion de distancia'
+                    else:
+                        if self.retroceso_desde is None:self.retroceso_desde=ahora
+                        if ahora-self.retroceso_desde>=2.:
+                            self.parar('limite_retroceso_aruco')
+                            self.modo='perdido'
+                        else:
+                            i=r=-min(self.limite,600)
+                            self.avanzando=False
+                            self.direccion.actualizar(None,1)
+                            self.motivo='retroceso_proximidad_aruco'
+                            self.intencion='Retroceder por proximidad ArUco'
+                elif not o['identidad_valida'] or o.get('estado')!='siguiendo':
+                    if self.retroceso_desde is None and self.proximidad_retroceso(o,espera=True):
+                        self.retroceso_desde=None
+                        self.avanzando=False
+                        self.direccion.actualizar(None,1)
+                        self.motivo='espera_proximidad_aruco'
+                        self.intencion='Detenido: proximidad ArUco sin identidad corporal'
+                    else:
+                        self.parar('objetivo_perdido'); self.modo='perdido'
                 else:
+                    self.retroceso_desde=None
                     d=o.get('distancia_m'); raw=o.get('distancia_instantanea_m')
                     bloqueo = None
                     medida_valida = o.get('distancia_m_valida') is True and all(
@@ -279,12 +319,13 @@ class ControlOperativo:
         if self.obs is not None:
             vision = {campo: self.obs.get(campo) for campo in (
                 'frame_id', 'identidad_valida', 'caja', 'x_normalizada', 'motivo', 'motivo_distancia',
-                'distancia_m', 'distancia_instantanea_m', 'distancia_m_valida', 'distancia_validada', 'recorte_lateral', 'fuente_distancia', 'marker_id')}
+                'distancia_m', 'distancia_instantanea_m', 'distancia_m_valida', 'distancia_validada', 'recorte_lateral', 'fuente_distancia', 'marker_id','aruco_proximidad')}
             vision['edad_recepcion_ms'] = round((ahora-self.obs_t)*1000)
         return dict(v=1,sesion_control=self.sesion,modo=self.modo,habilitado=self.habilitado,
                     rearme_id=self.rearme_id,perfil=self.perfil,motivo=self.motivo,base=base,
                     rearme_confirmado=self.habilitado and self.rearme_visto,motivo_desarme=self.motivo_desarme,
-                    ensayo_elevado=self.ensayo_elevado,zona=self.direccion.zona,intencion=self.intencion,
+                    ensayo_elevado=self.ensayo_elevado,retroceso_aruco=self.retroceso_aruco,
+                    retroceso_activo=self.retroceso_desde is not None,zona=self.direccion.zona,intencion=self.intencion,
                     izquierda=self.pedido[0],derecha=self.pedido[1],
                     distancia_objetivo_m=1.5,distancia_min_m=1.3 if self.obs and self.obs.get("fuente_distancia")=="aruco" else 1.2,distancia_inicio_avance_m=1.8,
                     zona_entrada_izquierda=self.direccion.entrada_izquierda,
