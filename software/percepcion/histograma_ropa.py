@@ -10,8 +10,8 @@ class HistogramaRopa:
     def __init__(self, muestras, exclusiones=None):
         diccionario=cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
         self.detector=cv2.aruco.ArucoDetector(diccionario)
-        if not 1 <= len(muestras) <= 24:
-            raise ValueError('Galeria entre 1 y 24 recortes')
+        if not 1 <= len(muestras) <= 240:
+            raise ValueError('Galeria entre 1 y 240 recortes')
         if exclusiones is not None and len(exclusiones)!=len(muestras):
             raise ValueError('Mascaras y recortes desalineados')
         self.galeria=np.stack([self.vector(m, self.mascara(m, None if exclusiones is None else exclusiones[i]))

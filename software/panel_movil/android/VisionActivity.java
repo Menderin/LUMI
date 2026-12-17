@@ -29,6 +29,9 @@ public class VisionActivity extends Activity {
     private TextView status, detail, notice;
     private Button connect, enroll, capture, confirm, repeat, cancel, follow, review;
     private LinearLayout enrollment;
+    private JSONArray paginasRevision;
+    private int paginaRevision;
+    private Button siguienteRevision;
     private SnapshotView video;
     private NativeWebRtc rtc;
     private RobotControls robotControls;
@@ -131,6 +134,16 @@ public class VisionActivity extends Activity {
         button(enrollment,"Seleccionar por número").setOnClickListener(v->choosePerson());
         capture=button(enrollment,"Comenzar captura"); capture.setOnClickListener(v->action("capturar"));
         review=button(enrollment,"Ver recortes"); review.setOnClickListener(v->toggleReview());
+        siguienteRevision=button(enrollment,"Siguiente pagina de recortes");
+        siguienteRevision.setOnClickListener(v->{
+            if(paginasRevision==null||paginaRevision+1>=paginasRevision.length())return;
+            try{
+                paginaRevision++;
+                video.show(decode(paginasRevision.getJSONObject(paginaRevision)),null);
+                reviewSeen=paginaRevision==paginasRevision.length()-1;
+                notice.setText("Pagina "+(paginaRevision+1)+" / "+paginasRevision.length());buttons();
+            }catch(Exception error){notice.setText(error.getMessage());}
+        });
         confirm=button(enrollment,"Confirmar enrolamiento"); confirm.setOnClickListener(v->action("confirmar"));
         repeat=button(enrollment,"Nuevo enrolamiento"); repeat.setOnClickListener(v->action("repetir"));
         cancel=button(enrollment,"Cancelar"); cancel.setOnClickListener(v->action("cancelar"));
@@ -359,6 +372,8 @@ public class VisionActivity extends Activity {
         enroll.setEnabled(ready);capture.setEnabled(ready&&phase.equals("seleccionado"));
         confirm.setEnabled(ready&&phase.equals("revision")&&reviewSeen);
         review.setEnabled(ready&&phase.equals("revision"));
+        siguienteRevision.setVisibility(reviewMode?View.VISIBLE:View.GONE);
+        siguienteRevision.setEnabled(ready&&reviewMode&&paginasRevision!=null&&paginaRevision+1<paginasRevision.length());
         repeat.setEnabled(ready);cancel.setEnabled(ready);
         follow.setEnabled(ready&&(phase.equals("listo")||phase.equals("perdido")||
             (phase.equals("siguiendo")&&robotOperational&&robotControls!=null&&robotControls.puedeRearmarSeguimiento())));
@@ -405,7 +420,9 @@ public class VisionActivity extends Activity {
             try{
                 JSONObject image=request("/api/vision/revision",null,network,address);
                 Bitmap bitmap=decode(image);
-                ui.post(()->{if(generation!=epoch)return;busy=false;reviewMode=true;reviewSeen=true;
+                ui.post(()->{if(generation!=epoch)return;busy=false;reviewMode=true;
+                    paginasRevision=image.optJSONArray("paginas");paginaRevision=0;
+                    reviewSeen=paginasRevision==null||paginasRevision.length()<=1;
                     videoVisibility();video.show(bitmap,null);review.setText("Volver a cámara");buttons();});
             }catch(Exception error){ui.post(()->{if(generation!=epoch)return;busy=false;buttons();notice.setText(error.getMessage());});}
         });

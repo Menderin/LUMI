@@ -58,13 +58,17 @@ class BancoVision:
         self.publicador_ros = None
         self.sesion = SesionEnrolamiento(desde_video=True, recuperacion_simulada=not self.reanudacion_manual)
         if self.usa_aruco:
-            self.sesion.duracion = 36
+            self.sesion.duracion = 24
+            self.sesion.minimo = 36
+            self.sesion.maximo = 240
         self.sesion.mensaje = "Pulsa Enrolar para seleccionar una persona"
         self.seleccion = SeleccionPersona()
+        self.requiere_reasociar = False
         self.seleccionando = False
         self.indice = None
         self.identificador = None
         self.video = None
+        self.video_anotado = None
         self.ruta_video = None
         self.registros = []
         self.extraccion = {}
@@ -94,7 +98,7 @@ class BancoVision:
             fase = "seleccionado" if self.seleccion.caja is not None else "seleccionando"
         control = self.publicador_ros.estado_control() if self.operativo and self.publicador_ros else None
         return {**e, "estado":fase,"servidor":CONTRATO,"movimiento_habilitado":bool(control and control.get("movimiento_habilitado")),
-                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.9","perfil_histograma":getattr(self.args,"perfil_histograma","clasico"),"frame_id":f"{self.prefijo}:{self.secuencia}",
+                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.10","perfil_histograma":getattr(self.args,"perfil_histograma","clasico"),"frame_id":f"{self.prefijo}:{self.secuencia}",
                 "metodo":self.args.metodo,"umbral":self.args.umbral,"margen":self.args.margen,
                 "fps":round(self.fps,1),"procesamiento_ms":round(self.latencia_ms,1),
                 "error":self.error,"mensaje":self.error or (self.distancia.mensaje if self.distancia.fin is not None else e["mensaje"]),
@@ -104,6 +108,10 @@ class BancoVision:
 
     def _limpiar(self):
         self.distancia.reiniciar()
+        self.requiere_reasociar = False
+        if self.video_anotado is not None:
+            self.video_anotado.cerrar()
+            self.video_anotado = None
         self.alturas_preparacion = []
         self.geometria_preparacion = None
         if self.video:
@@ -162,7 +170,7 @@ class BancoVision:
                 raise ValueError(self.sesion.mensaje)
             self.alturas_preparacion = []
             self.geometria_preparacion = (self.ultimo[0].shape[1],self.ultimo[0].shape[0])
-            self.sesion.mensaje = ("Preparate: gira en centro, izquierda y derecha, 12 segundos por zona"
+            self.sesion.mensaje = ("Preparate: gira en centro, izquierda y derecha, 8 segundos por zona"
                                    if self.usa_aruco else
                                    "Quieto y erguido a 1,5 m durante 3 s; despues gira despacio durante 12 s")
             self.seleccionando = False
@@ -246,8 +254,25 @@ class BancoVision:
                 evento.set()
         r = self.sesion.registro
         if self.seleccion.caja is not None and r.estado in ("espera","fallo","preparando","enrolando"):
+            anterior = self.seleccion.caja
             self.indice,mensaje = self.seleccion.actualizar(cajas)
-            if self.indice is None:
+            if self.requiere_reasociar:
+                self.indice = None
+            if self.indice is None and self.usa_aruco and r.estado in ("preparando","enrolando"):
+                self.requiere_reasociar = True
+                # Conservar identidad seleccionada durante un hueco. Recuperar solo
+                # mediante el mismo ID asociado a una caja inequivoca.
+                self.seleccion.caja = anterior
+                corners,ids,_ = self.distancia.detector.detectMarkers(frame)
+                indices=[] if ids is None else np.flatnonzero(ids.reshape(-1)==self.args.aruco_id).tolist()
+                if len(indices)==1:
+                    centro=corners[indices[0]].reshape(4,2).mean(axis=0)
+                    opciones=[i for i,(x,y,d,b) in enumerate(cajas) if x<=centro[0]<=d and y<=centro[1]<=b]
+                    if len(opciones)==1:
+                        self.requiere_reasociar = False
+                        self.indice=opciones[0]
+                        self.seleccion.caja=tuple(cajas[self.indice])
+            if self.indice is None and not (self.usa_aruco and r.estado in ("preparando","enrolando")):
                 if r.estado in ("preparando","enrolando"):
                     self.sesion.fallar(mensaje)
                     self._limpiar()
@@ -285,7 +310,7 @@ class BancoVision:
                                    else f"Buscando objetivo... coincidencias {n}/3")
         if r.estado == "enrolando":
             if self.usa_aruco:
-                etapa = min(2, int((ahora-r._inicio)//12))
+                etapa = min(2, int((ahora-r._inicio)//8))
                 zona = ("CENTRO", "IZQUIERDA", "DERECHA")[etapa]
                 self.sesion.mensaje = "Gira despacio en "+zona+"; desplazate suavemente sin salir del encuadre"
             if self.video is None:
@@ -293,19 +318,31 @@ class BancoVision:
                 self.video = Video(self.ruta_video,self.args.fps_proceso,frame)
                 self.registros = []
             self.video.escribir(frame)
+            from .captura_enrolamiento import revisar_frame
+            anotado,valido,motivo_captura,poligonos=revisar_frame(frame,
+                cajas[self.indice] if self.indice is not None else None,
+                getattr(self.args,"perfil_histograma","clasico")=="ropa")
+            if self.video_anotado is None:
+                self.video_anotado=Video(self.ruta_video.with_name(self.ruta_video.stem+"-revision.avi"),self.args.fps_proceso,anotado)
+            self.video_anotado.escribir(anotado)
             # La extraccion solo recibe el recuadro seleccionado; el video conserva la escena.
             self.registros.append({"frame":len(self.registros),"tiempo_s":ahora,
                 "cajas":[cajas[self.indice]] if self.indice is not None else [],
                 "cajas_escena":cajas,"indice_seleccionado":self.indice,
                 "ancho":frame.shape[1],"alto":frame.shape[0],
-                "zona_enrolamiento":etapa if self.usa_aruco else 0})
+                "zona_enrolamiento":etapa if self.usa_aruco else 0,
+                "valido_histograma":valido,"motivo_captura":motivo_captura,"poligonos_tarjeta":poligonos})
         elif self.video is not None:
+            if self.video_anotado is not None:
+                self.video_anotado.cerrar()
+                self.video_anotado=None
             self.video.cerrar()
             self.video = None
             guardar_json(self.ruta_video.with_suffix(".captura.json"),self.registros)
             if r.estado == "procesando":
                 try:
-                    muestras,self.extraccion = extraer(self.ruta_video,self.registros,grupos=3 if self.usa_aruco else 1,
+                    muestras,self.extraccion = extraer(self.ruta_video,self.registros,maximo=240 if self.usa_aruco else 24,
+                        minimo_por_grupo=12 if self.usa_aruco else None,grupos=3 if self.usa_aruco else 1,
                         excluir_tarjeta=getattr(self.args,"perfil_histograma","clasico")=="ropa")
                 except ValueError as error:
                     self.sesion.fallar(str(error))
@@ -314,14 +351,16 @@ class BancoVision:
                     self.sesion.completar_video(muestras)
                 guardar_json(self.ruta_video.with_suffix(".extraccion.json"),self.extraccion)
                 if r.estado == "revision":
-                    hoja = np.zeros((448,384,3),np.uint8)
-                    for i,m in enumerate(r.muestras):
-                        y,x = divmod(i,6)
-                        hoja[y*112:(y+1)*112,x*64:(x+1)*64] = cv2.resize(m,(64,112))
-                        cv2.rectangle(hoja,(x*64,y*112),((x+1)*64-1,(y+1)*112-1),(210,210,210),1)
-                        cv2.rectangle(hoja,(x*64+1,y*112+1),(x*64+20,y*112+15),(0,0,0),-1)
-                        cv2.putText(hoja,str(i+1),(x*64+3,y*112+12),cv2.FONT_HERSHEY_SIMPLEX,.32,(255,255,255),1)
-                    self.revision = {"jpeg":jpeg(hoja),"ancho":384,"alto":448,"recortes":len(r.muestras)}
+                    paginas=[]
+                    for inicio in range(0,len(r.muestras),24):
+                        hoja=np.zeros((448,384,3),np.uint8)
+                        for j,m in enumerate(r.muestras[inicio:inicio+24]):
+                            y,x=divmod(j,6)
+                            hoja[y*112:(y+1)*112,x*64:(x+1)*64]=cv2.resize(m,(64,112))
+                            cv2.rectangle(hoja,(x*64,y*112),((x+1)*64-1,(y+1)*112-1),(210,210,210),1)
+                            cv2.putText(hoja,str(inicio+j+1),(x*64+3,y*112+12),0,.32,(255,255,255),1)
+                        paginas.append({"jpeg":jpeg(hoja),"ancho":384,"alto":448,"recortes":len(r.muestras)})
+                    self.revision={**paginas[0],"paginas":paginas}
         galeria = f"{self.prefijo}:galeria-{r.intentos}" if self.identificador is not None else None
         fin_calibracion = self.distancia.fin
         if self.usa_aruco:
