@@ -9,6 +9,7 @@ import time
 import uuid
 
 import cv2
+import numpy as np
 from aiortc import (MediaStreamTrack, RTCConfiguration, RTCBundlePolicy,
                     RTCPeerConnection, RTCRtpSender, RTCSessionDescription)
 from aiortc.mediastreams import MediaStreamError
@@ -51,6 +52,13 @@ class LatestVideo:
             color = (0,230,0) if i == objetivo else (255,220,80) if i == seleccionado else (0,190,255)
             cv2.rectangle(image,(x,y),(r-1,b-1),color,2)
             cv2.putText(image,f"Persona {i+1}",(x,max(18,y-5)),cv2.FONT_HERSHEY_SIMPLEX,.5,color,1)
+        distancia = (guia or {}).get('distancia') or {}
+        esquinas = distancia.get('esquinas')
+        if esquinas is not None:
+            puntos = np.asarray(esquinas, dtype=np.int32).reshape((-1,1,2))
+            cv2.polylines(image,[puntos],True,(255,80,220),2)
+            cv2.putText(image,'ArUco ID '+str(distancia.get('marker_id')),
+                        tuple(puntos[0,0]),cv2.FONT_HERSHEY_SIMPLEX,.45,(255,80,220),1)
         if guia and isinstance(guia.get('control'),dict):
             control=guia['control']; distancia=guia.get('distancia') or {}
             h,w=image.shape[:2]

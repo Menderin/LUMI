@@ -45,7 +45,13 @@ class BancoVision:
         self.operativo = getattr(args, "ros_operativo", False)
         self.ros_simulacion = getattr(args, "ros_simulacion", False)
         from software.control.distancia_visual import DistanciaVisual
-        self.distancia = DistanciaVisual()
+        self.usa_aruco = getattr(args, "calibracion_aruco", None) is not None
+        if self.usa_aruco:
+            from .aruco.proveedor import DistanciaAruco
+            self.distancia = DistanciaAruco(args.calibracion_aruco,args.giro_camara,
+                                          args.aruco_lado_m,args.aruco_id)
+        else:
+            self.distancia = DistanciaVisual()
         self.alturas_preparacion = []
         self.geometria_preparacion = None
         self.reanudacion_manual = self.ros_simulacion or self.operativo
@@ -86,7 +92,7 @@ class BancoVision:
             fase = "seleccionado" if self.seleccion.caja is not None else "seleccionando"
         control = self.publicador_ros.estado_control() if self.operativo and self.publicador_ros else None
         return {**e, "estado":fase,"servidor":CONTRATO,"movimiento_habilitado":bool(control and control.get("movimiento_habilitado")),
-                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.5","frame_id":f"{self.prefijo}:{self.secuencia}",
+                "control":control,"distancia":self.distancia.estado(),"version_app_recomendada":"0.10.6","frame_id":f"{self.prefijo}:{self.secuencia}",
                 "metodo":self.args.metodo,"umbral":self.args.umbral,"margen":self.args.margen,
                 "fps":round(self.fps,1),"procesamiento_ms":round(self.latencia_ms,1),
                 "error":self.error,"mensaje":self.error or (self.distancia.mensaje if self.distancia.fin is not None else e["mensaje"]),
@@ -176,7 +182,7 @@ class BancoVision:
                     raise RuntimeError("No se pudo guardar galeria")
             for nombre, modelo in modelos.items():
                 guardar_representacion(modelo,destino/f"{nombre}.npz")
-            if self.geometria_preparacion is not None:
+            if self.geometria_preparacion is not None and not self.usa_aruco:
                 self.distancia.aprobar_enrolamiento(self.alturas_preparacion,
                     f"{self.prefijo}:galeria-{r.intentos}",self.geometria_preparacion)
                 guardar_json(self.carpeta/"calibracion-distancia.json",self.distancia.estado())
@@ -195,7 +201,7 @@ class BancoVision:
             self.indice = None
             self.objetivo_valido = False
         elif accion in ("iniciar_seguimiento","reanudar"):
-            if self.operativo and (self.distancia.fin is not None or self.distancia.referencia is None):
+            if self.operativo and (self.distancia.fin is not None or (not self.usa_aruco and self.distancia.referencia is None)):
                 raise ValueError("Completa la calibracion a 1,5 m antes de iniciar seguimiento")
             if self.reanudacion_manual and accion == "reanudar" and self.sesion.coincidencias_reencuentro < 3:
                 raise ValueError("Espera tres coincidencias consecutivas antes de reanudar")
@@ -295,8 +301,11 @@ class BancoVision:
                     self.revision = {"jpeg":jpeg(hoja),"ancho":384,"alto":448,"recortes":len(r.muestras)}
         galeria = f"{self.prefijo}:galeria-{r.intentos}" if self.identificador is not None else None
         fin_calibracion = self.distancia.fin
-        self.distancia.actualizar(cajas[candidato] if candidato is not None else None,
-                                 frame.shape[1],frame.shape[0],ahora,galeria)
+        if self.usa_aruco:
+            self.distancia.actualizar_aruco(frame,cajas,candidato,ahora,galeria)
+        else:
+            self.distancia.actualizar(cajas[candidato] if candidato is not None else None,
+                                     frame.shape[1],frame.shape[0],ahora,galeria)
         if fin_calibracion is not None and self.distancia.fin is None:
             self.sesion.mensaje = ("Referencia guardada. Pulsa Iniciar seguimiento" if self.distancia.referencia
                                    else self.distancia.mensaje)
@@ -474,6 +483,9 @@ def main():
     parser.add_argument("--camara",type=int,default=0)
     parser.add_argument("--giro-camara",type=int,choices=(0,*GIROS_CAMARA),default=0,
                         help="Rotacion horaria de imagen en grados antes de detectar y transmitir")
+    parser.add_argument("--calibracion-aruco", type=Path)
+    parser.add_argument("--aruco-lado-m", type=float, default=.18)
+    parser.add_argument("--aruco-id", type=int, choices=range(50), default=0)
     parser.add_argument("--metodo",choices=("histograma","cnn_reid"),default="histograma")
     parser.add_argument("--parametros",help="umbrales.json o auto")
     parser.add_argument("--umbral",type=float)

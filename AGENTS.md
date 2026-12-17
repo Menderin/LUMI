@@ -121,3 +121,11 @@ Leer [ensayo con ruedas elevadas](docs/trabajo/ensayo-seguimiento-elevado.md). U
 ## Calibracion en enrolamiento — 2026-12-15
 
 Leer [calibracion y seguimiento 0.10.2](docs/trabajo/calibracion-enrolamiento.md). Usuario quieto a1,5m durante preparacion3s; mediana de20 cajas completas vinculada solo al aprobar galeria. Giro12s separado. Recalibrar es alternativa. Mantener nodo supervisor ROS y confirmacion de reposo; no exigir ACK duplicado si reposo vigente ya confirmado. App0.10.2 muestra bloqueos IA sin abrir mando. Ensayo fisico autorizado solo con ruedas elevadas; no equivale a validacion en suelo.
+
+## Investigación ArUco — 2026-12-17
+
+Leer [investigación y propuesta](docs/trabajo/investigacion-aruco.md). Rama arUco-marker. Estado de investigación. Propuesta híbrida de identidad HSV y distancia mediante marcador con cámara calibrada. El documento define experimentos, montaje y contratos por revisar antes de implementar.
+
+## Piloto ArUco — 2026-12-17
+
+Leer [impresión, calibración y medición](docs/trabajo/piloto-aruco.md). Entrada python -m software.percepcion.aruco. Proveedor experimental con diagnóstico geométrico y asociación HSV. Datos locales en datos/aruco. La integración de actuación queda pendiente de validar geometría y referencia lente–base.

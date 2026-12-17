@@ -77,6 +77,8 @@ final class RobotControls {
         enable.setEnabled(ready&&state.optString("modo").equals("manual")&&!state.optBoolean("habilitado"));
         JSONObject d=root.optJSONObject("distancia");
         String fase=root.optString("estado");
+        boolean aruco=d!=null && "aruco".equals(d.optString("fuente_distancia"));
+        calibrate.setVisibility(aruco?View.GONE:View.VISIBLE);
         calibrate.setEnabled(ready && d!=null && !d.optBoolean("calibrando") &&
             (fase.equals("listo") || fase.equals("perdido") || fase.equals("siguiendo")));
         JSONObject b=state.optJSONObject("base");
@@ -87,9 +89,10 @@ final class RobotControls {
         String armado=state.optBoolean("habilitado")?(state.optBoolean("rearme_confirmado")?
             "Habilitado · rearme confirmado":"Habilitando · esperando ESP"):"Deshabilitado";
         String causa=state.isNull("motivo_desarme")?"":("\nÚltimo desarme: "+state.optString("motivo_desarme"));
+        String marker=aruco?"\nArUco ID "+d.optInt("marker_id")+" · "+d.optString("motivo_distancia")+"\nReferencia: lente–tarjeta":"";
         String distance=d==null?"":("\nDistancia: "+(d.optBoolean("distancia_m_valida")?String.format(java.util.Locale.US,"%.2f m",d.optDouble("distancia_m")):(d.isNull("altura_referencia_px")?d.optString("mensaje"):d.optString("motivo_distancia")))+
             (d.optBoolean("distancia_validada")?" · validada":" · sin validación física"));
-        status.setText(state.optString("modo","detenido")+" · "+armado+" · "+state.optString("intencion",state.optString("motivo","Control ROS no disponible"))+"\n"+applied+causa+distance+
+        status.setText(state.optString("modo","detenido")+" · "+armado+" · "+state.optString("intencion",state.optString("motivo","Control ROS no disponible"))+"\n"+applied+causa+distance+marker+
             (state.optBoolean("ensayo_elevado")?"\nENSAYO: ruedas elevadas":"")+
             (d!=null&&d.optBoolean("calibrando")?"\nCalibrando: permanece quieto a 1,5 m":""));
         if(touching&&(!ready||!state.optBoolean("habilitado")||!state.optString("rearme_id").equals(token))) release();
@@ -119,7 +122,7 @@ final class RobotControls {
                 if(c==null||!c.optString("vision_estado").equals("siguiendo"))throw new Exception("Esperando identidad vigente en ROS");
                 JSONObject root=transport.request("/api/estado",null);
                 JSONObject distance=root.optJSONObject("distancia");
-                if(distance==null||distance.isNull("altura_referencia_px"))
+                if(distance==null||(!distance.optBoolean("calibracion_disponible")&&distance.isNull("altura_referencia_px")))
                     throw new Exception("Sin referencia: enrola quieto a 1,5 m o pulsa Recalibrar");
                 if(c.optString("perfil").equals("potencia")&&!c.optBoolean("ensayo_elevado")&&!distance.optBoolean("distancia_validada"))
                     throw new Exception("Para ruedas elevadas inicia el NUC con --ensayo-elevado; en suelo falta validar distancia");
