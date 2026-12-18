@@ -1,0 +1,19 @@
+{
+  "version": "0.10.0",
+  "chip": "esp32s3",
+  "offset": 0,
+  "flash_min_bytes": 16777216,
+  "core": "Arduino-ESP32 2.0.17",
+  "perfiles": {
+    "seco": {
+      "archivo": "LUMI-L2-seco-0.10.0.bin",
+      "bytes": 334752,
+      "sha256": "0f5d5016ce9d8a0f7e03047b8421597de6997baead82df68dcdbfb5060a1dcfa"
+    },
+    "potencia": {
+      "archivo": "LUMI-L2-potencia-0.10.0.bin",
+      "bytes": 334864,
+      "sha256": "6cbddae0ea604b385cfdffcf40b9419ec63366b5555fe9494ea57aca115d5a2c"
+    }
+  }
+}

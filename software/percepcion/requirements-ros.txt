@@ -1,0 +1,5 @@
+# Adaptador de vision para ROS 2 Jazzy instalado mediante apt, Python 3.12.
+# rclpy, std_msgs y geometry_msgs proceden de /opt/ros/jazzy, no de pip.
+-r requirements-openvino.txt
+PyYAML>=6,<7
+setuptools
