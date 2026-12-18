@@ -13,7 +13,7 @@ Leer docs/evaluacion-ia.md y el análisis tecnológico fuente. Separar detecció
 
 Las imágenes y embeddings del usuario se conservan localmente con finalidad, acceso y retención definidos por el equipo; no subirlos al repositorio. Usar resultados agregados y datos sintéticos pequeños para pruebas versionadas. Registrar procedencia y licencia de modelos y datasets externos.
 
-Un informe debe permitir distinguir mejora real, variación experimental y falta de evidencia. No adoptar automáticamente Person Re-ID, autoencoder o un detector específico: comparar y proponer la decisión.
+Un informe debe permitir distinguir mejora real, variación experimental y falta de evidencia. El equipo eligió histograma HSV para operación. Conservar PCA, CNN y CC-PPCA como experimentos históricos. Comparar cambios solicitados sobre datos equivalentes sin atribuir al perfil ropa las métricas previas del histograma clásico.
 
 ## Captura y enrolamiento
 

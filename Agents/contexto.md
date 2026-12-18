@@ -1,36 +1,25 @@
-# Contexto y finalidad de LUMI
+# Contexto actual de LUMI
 
-Actualizado: 2026-11-07. Base documental preliminar para revisión del equipo.
+Actualizado el 18 de diciembre de 2026. Proyecto académico de Víctor Jopia y Vicente Riveros, Universidad Católica del Norte, Coquimbo. Profesor y validador, Dr. Juan Bekios Calfa.
 
-LUMI es un proyecto académico de innovación e inteligencia artificial de Víctor Jopia y Vicente Riveros, en la Universidad Católica del Norte, Coquimbo. El stakeholder principal, patrocinador y validador es el Dr. Juan Bekios Calfa, usando la grafía del Charter. El usuario confirmó que la mención anterior a Juan Villegas fue un error de dictado.
+## Plataforma y comportamiento
 
-## Problema y visión
+NUC i3-1115G4, 8 GB RAM, Ubuntu Desktop 24.04, Python 3.12 y ROS 2 Jazzy. Logitech C925e montada vertical, imagen girada 90 grados. Detección OpenVINO person-detection-0202, CPU, dos hilos y 10 FPS. Identificación por histograma, con perfiles clásico y ropa. El perfil ropa excluye marcadores y representa colores acromáticos. Distancia mediante ArUco ID0 de 180 mm y calibración óptica del montaje.
 
-Transportar objetos mientras se camina exige esfuerzo e interacción constante con cargas o carros. Agricultura, logística y asistencia a personas mayores son posibles aplicaciones futuras. No son escenarios ya validados ni autorizan ampliar el MVP.
+Android nativo Java 0.10.13 ofrece vídeo WebRTC, selección de persona, enrolamiento y mando. El NUC administra el hotspot. Tres procesos separan visión/gateway, supervisor ROS y puente USB L2. La ESP32-S3 ejecuta Arduino C++ y controla dos BTS7960, con dos motores por lado en paralelo. Pines RPWM/LPWM/R_EN/L_EN, izquierdo 17/16/15/7 y derecho 9/18/11/12.
 
-## MVP actual
+El enrolamiento multizona toma diez segundos por posición y tres segundos de traslado, hasta ochenta recortes por zona. Revisar la galería precede a confirmarla. Confirmación e inicio de seguimiento son acciones separadas. La galería permanece fija durante seguimiento. No incorporar búsqueda mediante giros sin un cambio solicitado y verificado.
 
-Validar una plataforma pequeña que enrola visualmente a una persona, conserva su identidad frente a terceros, la sigue y regula su distancia en superficies lisas y regulares. No transporta cargas significativas ni sube escaleras o circula por terrenos irregulares. Procesamiento local, sin depender de una API remota para identificar o seguir.
+## Evidencia y límites
 
-El equipo describe un chasis metálico, cuatro ruedas y cuatro motores DC, agrupados por lado para dirección tipo tanque. Esto describe la intención de diseño, no un inventario verificado ni orugas físicas.
+El usuario informó demostración y aceptación del MVP el 17 de diciembre. La batería original de identidad tiene 39 fotogramas con objetivo y 16 sin objetivo, sin distractores anotados. Sus resultados no cuantifican las mejoras posteriores de máscara ni la fiabilidad general. PCA y CNN se conservan como comparación histórica, CC-PPCA quedó pendiente de una galería de otra persona.
 
-## Estado y lectura
+Las pruebas automatizadas comprueban lógica y contratos. No equivalen a nueva ejecución en hardware. El código conserva una condición de validación de distancia para seguimiento en suelo. El parámetro --ensayo-elevado se utiliza exclusivamente con ruedas en el aire. El retroceso por ArUco es opcional, con límite temporal y comprobaciones propias.
 
-- Hay código de experimentos, app Android, puente ROS y firmware de banco Wi-Fi/USB. Compilación/arranque y algunas pruebas lógicas están registradas; percepción operativa, integración ROS en Raspberry y movimiento físico estable no están validados. Leer docs/trabajo/banco-wifi-motores.md para la evidencia actual.
-- Cambio confirmado por usuario el 2026-11-19 por presupuesto: Raspberry Pi 3 Model B, 1 GB RAM. Sustituye Pi 5/NUC como equipo previsto. Preparar Ubuntu Server 24.04 arm64 + ROS 2 Jazzy ros-base según docs/instalacion.md; rendimiento completo de IA pendiente de medición.
-- Python para IA es la orientación del usuario; C/C++ para firmware y componentes de control, propuesta por concretar.
-- Cámara obligatoria; sensores y controlador pendientes. ROS 2 es la preferencia de integración.
-- Enrolamiento mediante botón y giro de la persona: interacción propuesta, no comportamiento ya validado.
+No hay evasión de obstáculos ni control de velocidad medido. La fuente informada era de 12 V y 5 A. No asumir batería ni fuente de 30 A.
 
-Consultar [alcance](../docs/alcance.md) para métricas y [fuentes](../docs/fuentes-y-pendientes.md) para contradicciones. No convertir recomendaciones técnicas en decisiones aprobadas.
+## Documentación y cierre
 
-## Decisiones vigentes
+Leer [índice documental](../docs/README.md), [instalación](../docs/instalacion.md) y [manual](../docs/manual-usuario.md). Las decisiones Raspberry, L298N y ESP como punto Wi-Fi son históricas.
 
-Consultar docs/decisiones.md, docs/plan-arquitectura-raspberry-esp.md y docs/video-ros-pi3.md. La ruta actual es Ubuntu Server por consola/SSH, ROS 2 Jazzy ros-base y una captura de cámara compartida. GUI opcional. El modo Wi-Fi directo de ESP es temporal para motores; no sustituye la arquitectura con Raspberry. No dar por resuelto un rechazo HTTP ni un problema de potencia porque se haya generado un APK.
-
-
-Banco temporal vigente 0.5.0: el control de la app usa UDP 8082 con ACK y tickets emitidos por ESP; HTTP 8080 es para estado. No estimar reloj de ESP en Android. Firmware cargado con autopruebas correctas y PWM cero; mando del teléfono pendiente de validar. [Contrato V2](../docs/trabajo/banco-protocolo-v2.md).
-
-## Plataforma y prioridad vigentes, 2026-11-20
-
-El usuario confirma NUC con código declarado RNUCC11PAHi30Z01 como computador oficial, en reemplazo de Raspberry. Ubuntu Desktop existente debe conservarse junto con cuentas y archivos. Prioridad actual cámara, captura, enrolamiento y reconocimiento. Ver D-30 en docs/decisiones.md. La versión de Ubuntu, RAM, almacenamiento e interfaz de cámara deben verificarse en equipo. La ruta final pasa por NUC/ROS 2 y USB hacia ESP.
+El usuario integrará los cambios en main y generará allí el ZIP final. Antes de afirmar el estado remoto, comprobar la rama y el commit del clon disponible. No hacer commit, push o merge solo por actualizar documentación. El plazo comunicado para entrega es lunes 21 de diciembre de 2026.
