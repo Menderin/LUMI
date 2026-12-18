@@ -68,3 +68,7 @@ Antes de cambiar ramas o hacer commit, inspeccionar git status, rama actual y di
 
 - [GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow).
 - [Protección de ramas](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+
+## Entrega final de diciembre de 2026
+
+El equipo integra arUco-marker en main y produce el ZIP desde main. Comprobar la rama real y el estado limpio, incluyendo archivos nuevos de documentación y herramientas. El empaquetador acepta --exigir-main --exigir-limpio para comprobarlo. La guía no presume que un merge comunicado en otro equipo ya exista en el clon actual.

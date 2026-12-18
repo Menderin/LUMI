@@ -1,4 +1,29 @@
-# Arquitectura preliminar
+# Arquitectura actual de LUMI
+
+Actualizada el 18 de diciembre de 2026. Para instalar y operar consultar [instalación](instalacion.md) y [manual](manual-usuario.md).
+
+## Componentes implementados
+
+Android Java 0.10.13 se conecta al hotspot del NUC, solicita acciones por HTTP en TCP8080 y recibe WebRTC por UDP50000–50009. El NUC ejecuta Ubuntu 24.04, Python 3.12 y ROS 2 Jazzy. La cámara C925e vertical alimenta una captura compartida.
+
+| Proceso | Responsabilidad | Implementación |
+| --- | --- | --- |
+| Visión y gateway | Cámara, selección, enrolamiento, galería, HSV, ArUco, HTTP y vídeo | software/percepcion/servidor_movil.py |
+| Supervisor ROS | Modo, habilitación, vigencias, distancia y consignas por lado | software/control/supervisor_operativo.py |
+| Puente USB | Transporte L2, rearme, telemetría y vigilancia del enlace | software/comunicacion/puente_operativo.py |
+| ESP32-S3 | Ejecutar PWM firmado, rampa, inversión y parada por caducidad | firmware/controlador/integrado_l2/ |
+
+El launcher herramientas/iniciar_robot.py inicia y cierra los tres procesos del NUC. ROS utiliza mensajes JSON sobre std_msgs/String, con temas /percepcion/objetivo, /percepcion/estado, /control/estado, /base/consigna y /base/estado. Las consignas son milésimas de PWM firmado. No se expresan como velocidad medida. USB L2 funciona a 115200, con versión, integridad, sesión, secuencia y vigencia.
+
+OpenVINO person-detection-0202 produce cajas. El histograma determina identidad. ArUco determina distancia con calibración óptica. El supervisor transforma observaciones vigentes en consignas. El firmware no ejecuta ROS ni recibe directamente órdenes Wi-Fi del teléfono.
+
+Cada driver BTS7960 alimenta dos motores en paralelo por lado. Los pines están en el manual. La galería permanece fija. La pérdida normal detiene el avance, conservando búsqueda visual. El retroceso ArUco es una opción explícita y limitada. El bloqueo de validación para suelo permanece en código y no debe confundirse con el perfil elevado.
+
+## Evolución de arquitectura
+
+El texto siguiente registra propuestas anteriores. Sus estados pendientes y alternativas corresponden a sus fechas y no sustituyen los componentes actuales.
+
+### Arquitectura preliminar histórica
 
 ## Plan operativo vigente — 2026-12-12
 
